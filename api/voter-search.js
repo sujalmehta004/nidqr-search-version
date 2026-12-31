@@ -1,4 +1,5 @@
 const https = require('https');
+const { saveUniqueVoterName } = require('../lib/voterNameStore');
 
 function makeRequest(url, options, postData = null) {
   return new Promise((resolve, reject) => {
@@ -207,6 +208,7 @@ module.exports = async (req, res) => {
         parsedDirect.PermanentDistrict = parseInt(parsedDirect.DistrictId || parsedDirect.DistrictCode || parsedDirect.PermanentDistrict || 0, 10);
         parsedDirect.PermanentVdcMunicipality = parseInt(parsedDirect.VdcMunicipalityId || parsedDirect.PermanentVdcMunicipality || 0, 10);
         parsedDirect.PermanentState = provIdDirect;
+        await saveUniqueVoterName(parsedDirect);
         return res.status(200).json({ success: true, data: parsedDirect });
       }
       if (successResult.type === 'json') {
@@ -260,6 +262,7 @@ module.exports = async (req, res) => {
           parsedDirect.PermanentDistrict = parseInt(parsedDirect.DistrictId || parsedDirect.DistrictCode || parsedDirect.PermanentDistrict || 0, 10);
           parsedDirect.PermanentVdcMunicipality = parseInt(parsedDirect.VdcMunicipalityId || parsedDirect.PermanentVdcMunicipality || 0, 10);
           parsedDirect.PermanentState = provIdDirect;
+          await saveUniqueVoterName(parsedDirect);
           return res.status(200).json({ success: true, data: parsedDirect });
         }
       } catch (e) {
@@ -298,6 +301,7 @@ module.exports = async (req, res) => {
               parsedRefreshed.PermanentDistrict = parseInt(parsedRefreshed.DistrictId || parsedRefreshed.DistrictCode || parsedRefreshed.PermanentDistrict || 0, 10);
               parsedRefreshed.PermanentVdcMunicipality = parseInt(parsedRefreshed.VdcMunicipalityId || parsedRefreshed.PermanentVdcMunicipality || 0, 10);
               parsedRefreshed.PermanentState = provIdRef;
+              await saveUniqueVoterName(parsedRefreshed);
               return res.status(200).json({ success: true, data: parsedRefreshed });
               }
             } catch (e) {
@@ -324,6 +328,7 @@ module.exports = async (req, res) => {
                 parsedRefreshed.PermanentDistrict = parseInt(parsedRefreshed.DistrictId || parsedRefreshed.DistrictCode || parsedRefreshed.PermanentDistrict || 0, 10);
                 parsedRefreshed.PermanentVdcMunicipality = parseInt(parsedRefreshed.VdcMunicipalityId || parsedRefreshed.PermanentVdcMunicipality || 0, 10);
                 parsedRefreshed.PermanentState = provIdRef;
+                await saveUniqueVoterName(parsedRefreshed);
                 return res.status(200).json({ success: true, data: parsedRefreshed });
               }
             } catch (e) {
@@ -388,6 +393,7 @@ module.exports = async (req, res) => {
         parsedAfterRetry.PermanentDistrict = parseInt(parsedAfterRetry.DistrictId || parsedAfterRetry.DistrictCode || parsedAfterRetry.PermanentDistrict || 0, 10);
         parsedAfterRetry.PermanentVdcMunicipality = parseInt(parsedAfterRetry.VdcMunicipalityId || parsedAfterRetry.PermanentVdcMunicipality || 0, 10);
         parsedAfterRetry.PermanentState = provId;
+        await saveUniqueVoterName(parsedAfterRetry);
         return res.status(200).json({ success: true, data: parsedAfterRetry });
       }
 
@@ -522,6 +528,7 @@ module.exports = async (req, res) => {
     parsedData.PermanentVdcMunicipality = muniId;
     parsedData.PermanentState = provId;
 
+    await saveUniqueVoterName(parsedData);
     return res.status(200).json({ success: true, data: parsedData });
 
   } catch (err) {

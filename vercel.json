@@ -18,6 +18,10 @@
       "destination": "/api/captcha.js"
     },
     {
+      "source": "/api/captcha-store",
+      "destination": "/api/captcha-store.js"
+    },
+    {
       "source": "/api/request-otp",
       "destination": "/api/request-otp.js"
     },
@@ -32,6 +36,14 @@
     {
       "source": "/api/voter-search",
       "destination": "/api/voter-search.js"
+    },
+    {
+      "source": "/api/voter-names",
+      "destination": "/api/voter-names.js"
+    },
+    {
+      "source": "/api/search-by-nin-status",
+      "destination": "/api/search-by-nin-status.js"
     },
     {
       "source": "/verify/:nin",
