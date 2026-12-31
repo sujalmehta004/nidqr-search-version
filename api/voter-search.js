@@ -115,9 +115,89 @@ module.exports = async (req, res) => {
 
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, captcha-code, Captcha-Code, x-captcha-session");
 
   if (req.method === "OPTIONS") return res.status(200).end();
+
+  const routeUrl = new URL(req.url || '', 'http://localhost');
+  if (req.method === "GET" || routeUrl.pathname.includes('search-by-nin-status') || (req.query && req.query.ninStatus) || routeUrl.searchParams.get('ninStatus')) {
+    const zlib = require('zlib');
+    const rawNin = (req.query && req.query.nin) || routeUrl.searchParams.get('nin') || '';
+    const digits = String(rawNin).replace(/\D/g, '');
+    const formattedNin = digits.length === 10
+      ? `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6, 9)}-${digits.slice(9)}`
+      : String(rawNin).trim();
+
+    if (!formattedNin || digits.length !== 10) {
+      return res.status(400).json({ error: 'Valid 10-digit NIN is required (e.g. 104-116-763-9).' });
+    }
+    const captchaCode = req.headers['captcha-code'] || req.headers['Captcha-Code'];
+    if (!captchaCode) {
+      return res.status(400).json({ error: 'Captcha-Code header is required' });
+    }
+    const cookieHeader = req.headers.cookie || '';
+    const cookieMap = cookieHeader.split(';').reduce((acc, part) => {
+      const [k, ...r] = part.split('=');
+      if (k) acc[k.trim()] = r.join('=').trim();
+      return acc;
+    }, {});
+    const sessionCookie = req.headers['x-captcha-session'] || cookieMap['captcha-session'] || '';
+    const targetUrl = `https://api-citizenportal.donidcr.gov.np/api/v1/ninStatus/searchByNIN/${encodeURIComponent(formattedNin)}`;
+
+    const requestHeaders = {
+      'Host': 'api-citizenportal.donidcr.gov.np',
+      'Accept': 'application/json, text/plain, */*',
+      'Accept-Language': 'en-US,en;q=0.9',
+      'Accept-Encoding': 'gzip, deflate, br',
+      'Captcha-Code': String(captchaCode).trim(),
+      'Origin': 'https://citizenportal.donidcr.gov.np',
+      'Referer': 'https://citizenportal.donidcr.gov.np/',
+      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+      'Connection': 'keep-alive',
+    };
+    if (sessionCookie) {
+      try {
+        const decoded = Buffer.from(sessionCookie, 'base64').toString('utf8');
+        requestHeaders.Cookie = decoded.includes('=') ? decoded : sessionCookie;
+      } catch (_) {
+        requestHeaders.Cookie = sessionCookie;
+      }
+    }
+
+    try {
+      const statusResult = await new Promise((resolve, reject) => {
+        const u = new URL(targetUrl);
+        const r = https.request({
+          method: 'GET',
+          hostname: u.hostname,
+          path: u.pathname + u.search,
+          headers: requestHeaders,
+          rejectUnauthorized: false,
+        }, (resp) => {
+          const chunks = [];
+          resp.on('data', (c) => chunks.push(c));
+          resp.on('end', () => {
+            const buf = Buffer.concat(chunks);
+            const enc = resp.headers['content-encoding'];
+            if (enc === 'gzip') zlib.gunzip(buf, (e, d) => (e ? reject(e) : resolve({ status: resp.statusCode, body: d })));
+            else if (enc === 'deflate') zlib.inflate(buf, (e, d) => (e ? reject(e) : resolve({ status: resp.statusCode, body: d })));
+            else if (enc === 'br') zlib.brotliDecompress(buf, (e, d) => (e ? reject(e) : resolve({ status: resp.statusCode, body: d })));
+            else resolve({ status: resp.statusCode, body: buf });
+          });
+        });
+        r.on('error', reject);
+        r.setTimeout(30000, () => r.destroy(new Error('Request timed out')));
+        r.end();
+      });
+      const text = statusResult.body.toString('utf8');
+      let parsed = text;
+      try { parsed = JSON.parse(text); } catch (_) {}
+      return res.status(statusResult.status).json(parsed);
+    } catch (err) {
+      return res.status(500).json({ error: `NIN status search failed: ${err.message}` });
+    }
+  }
+
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   const { nin, dob, firstname } = req.body;

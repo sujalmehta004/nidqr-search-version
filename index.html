@@ -1110,6 +1110,15 @@
       <span>PDF to PNG</span>
     </button>
 
+    <button id="tabPaperCardBtn" type="button" onclick="shiftWorkspace('paper-card')" title="Extract NIN Paper to Double-Side Card"
+      class="h-7 rounded-full px-3 flex items-center justify-center gap-1.5 transition-all duration-150 cursor-pointer text-slate-500 hover:bg-slate-100 hover:text-slate-800 text-[11px] font-semibold hidden">
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm4 3h8m-8 4h5m-5 4h8" />
+      </svg>
+      <span>Paper to Card</span>
+    </button>
+
     <!-- Divider -->
     <span class="w-px h-3.5 bg-slate-200 mx-0.5"></span>
 
@@ -2785,6 +2794,127 @@
           </div>
 
           <div id="pdfPngResults" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"></div>
+        </div>
+      </section>
+
+      <section id="paneWorkspacePaperCard" class="hidden mt-0 pt-3 flex-1 min-h-0 overflow-y-auto">
+        <div class="mx-auto w-full max-w-7xl space-y-4 px-2 sm:px-4 pb-6">
+          <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="flex items-start gap-3">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700 border border-amber-200">
+                  <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm4 3h8m-8 4h5m-5 4h8" />
+                  </svg>
+                </span>
+                <div>
+                  <p class="text-[9px] font-bold uppercase tracking-[0.18em] text-amber-600">Document Tools</p>
+                  <h2 class="mt-0.5 text-lg font-extrabold tracking-tight text-slate-900">Paper to Double-Side Card</h2>
+                  <p class="mt-0.5 text-xs text-slate-500">Upload an actual NIN paper (PDF or PNG/JPG). Details and portrait photo are automatically extracted into the 8.6 × 5.5 cm double-side card.</p>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="resetPaperToCardWorkspace()"
+                  class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer transition-colors">
+                  Clear
+                </button>
+                <button type="button" id="btnPaperToCardSave4x6" onclick="downloadPaperToCard4x6Sheet()" disabled
+                  class="rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed px-3.5 py-1.5 text-xs font-bold text-white shadow-xs cursor-pointer transition-colors">
+                  ↓ Save 4×6 Card PNG
+                </button>
+                <button type="button" id="btnPaperToCardFront" onclick="downloadPaperToCardSingleSide('front')" disabled
+                  class="rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 disabled:opacity-45 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-semibold text-sky-900 cursor-pointer transition-colors">
+                  ↓ Front PNG
+                </button>
+                <button type="button" id="btnPaperToCardBack" onclick="downloadPaperToCardSingleSide('back')" disabled
+                  class="rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 disabled:opacity-45 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-semibold text-sky-900 cursor-pointer transition-colors">
+                  ↓ Back PNG
+                </button>
+                <button type="button" id="btnPaperToCardPrint" onclick="printPaperToCard4x6()" disabled
+                  class="rounded-lg bg-slate-800 hover:bg-slate-900 disabled:opacity-45 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-semibold text-white cursor-pointer transition-colors">
+                  🖨 Print 4×6
+                </button>
+              </div>
+            </div>
+
+            <div class="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,0.55fr)]">
+              <label id="paperToCardDropZone" for="paperToCardFileInput"
+                ondragover="event.preventDefault(); this.classList.add('border-amber-500','bg-amber-50');"
+                ondragleave="this.classList.remove('border-amber-500','bg-amber-50');"
+                ondrop="handlePaperToCardDrop(event)"
+                class="flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-amber-300 bg-amber-50/40 p-4 text-center transition hover:border-amber-500 hover:bg-amber-50">
+                <span class="text-xs font-bold text-amber-900">Drop NIN Paper (PDF or Image) here or click to upload</span>
+                <span id="paperToCardFileName" class="mt-1 max-w-full truncate text-[11px] text-slate-500">Supports PDF, PNG, JPG, WEBP — Auto-extracts all fields &amp; photo</span>
+                <input id="paperToCardFileInput" type="file" accept="application/pdf,.pdf,image/*" class="sr-only"
+                  onchange="handlePaperToCardFileSelect(event)">
+              </label>
+              <div class="flex flex-col justify-center gap-1.5">
+                <label for="paperToCardPassword" class="text-[11px] font-semibold text-slate-600">PDF password (if encrypted)</label>
+                <input id="paperToCardPassword" type="text" autocomplete="off"
+                  placeholder="Optional PDF password"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault(); reprocessPaperToCardFile();}"
+                  class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100">
+                <p id="paperToCardStatus" role="status" aria-live="polite" class="text-[11px] text-slate-600 min-h-4">Ready to extract NIN paper.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2-Column Workspace: Left = Extracted Editable Fields, Right = Live Double-Side Card Preview -->
+          <div class="grid grid-cols-1 lg:grid-cols-[1.05fr_1fr] gap-4 items-start">
+            <!-- Left: Auto-Extracted Editable Fields -->
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <span class="text-xs font-bold text-slate-800">Extracted Paper Details (Editable)</span>
+                <label class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-700 cursor-pointer">
+                  <span>📷 Replace Photo</span>
+                  <input type="file" accept="image/*" class="sr-only" onchange="handlePaperToCardManualPhoto(event)">
+                </label>
+              </div>
+              <div id="paperToCardFieldsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">NIN (रा.प. नम्बर)</label><input data-ptc-field="Nidno" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-mono" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">Mobile No.</label><input data-ptc-field="MobileNo" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-mono" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">पहिलो नाम (NP)</label><input data-ptc-field="VoterFirstName" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">First Name (EN)</label><input data-ptc-field="VoterFirstNameEn" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs uppercase" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">बीचको नाम (NP)</label><input data-ptc-field="VoterMiddleName" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">Middle Name (EN)</label><input data-ptc-field="VoterMiddleNameEn" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs uppercase" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">थर (NP)</label><input data-ptc-field="VoterLastName" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">Last Name (EN)</label><input data-ptc-field="VoterLastNameEn" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs uppercase" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">जन्म मिति बि.सं. (BS)</label><input data-ptc-field="dobNp" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">DOB (AD)</label><input data-ptc-field="Dob" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-mono" /></div>
+                <div>
+                  <label class="block text-[10px] text-slate-500 mb-0.5">लिंग (Gender)</label>
+                  <select data-ptc-field="GenderCode" onchange="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs bg-white">
+                    <option value="M">पुरुष (M)</option>
+                    <option value="F">महिला (F)</option>
+                  </select>
+                </div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">नागरिकता नम्बर</label><input data-ptc-field="CitizenshipCertificateNumberLoc" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">नागरिकता जारी मिति</label><input data-ptc-field="CitizenshipIssuingDateLoc" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">प्रदेश (NP)</label><input data-ptc-field="PermanentStateNameNp" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">जिल्ला (NP)</label><input data-ptc-field="PermanentDistrictNameNp" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">गा.पा./न.पा. (NP)</label><input data-ptc-field="PermanentVdcMunicipalityNameNp" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">वडा नं.</label><input data-ptc-field="PermanentWardLoc" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">गाउँ/टोल</label><input data-ptc-field="PermanentVillageTolLoc" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">हजुरबुवा (NP)</label><input data-ptc-field="GrandfatherFirstNameLoc" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">Grandfather (EN)</label><input data-ptc-field="GrandfatherFirstName" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs uppercase" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">बुवा (NP)</label><input data-ptc-field="FatherFirstNameLoc" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">Father (EN)</label><input data-ptc-field="FatherFirstName" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs uppercase" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">आमा (NP)</label><input data-ptc-field="MotherFirstNameLoc" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">Mother (EN)</label><input data-ptc-field="MotherFirstName" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs uppercase" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">पति/पत्नी (NP)</label><input data-ptc-field="SpouseFirstNameLoc" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" /></div>
+                <div><label class="block text-[10px] text-slate-500 mb-0.5">Spouse (EN)</label><input data-ptc-field="SpouseFirstName" oninput="onPaperToCardFieldEdit()" class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs uppercase" /></div>
+              </div>
+            </div>
+
+            <!-- Right: Live Double-Side Card Preview -->
+            <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 shadow-sm flex flex-col items-center justify-center">
+              <div id="paperToCardPreviewContainer"
+                class="w-full max-w-[4in] min-h-[260px] bg-white border border-slate-200 rounded-xl shadow-2xs p-3 flex flex-col items-center justify-center gap-[0.4cm]">
+                <p class="text-xs text-slate-400 text-center px-4">Upload an actual NIN paper (PDF or Image) on the left to automatically generate the double-side card.</p>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -5584,6 +5714,7 @@
       const tabs = {
         portal: "tabPortalBtn",
         "pdf-png": "tabPdfPngBtn",
+        "paper-card": "tabPaperCardBtn",
         form: "tabFormBtn",
         database: "tabDbBtn",
         admin: "tabAdminBtn",
@@ -5598,7 +5729,7 @@
         const isActive = (key === currentWorkspaceTab);
         const activeClass = "bg-blue-600 text-white shadow-sm shadow-blue-500/30";
         const inactiveClass = "text-slate-500 hover:bg-slate-100 hover:text-slate-800";
-        const layoutClass = key === "pdf-png"
+        const layoutClass = (key === "pdf-png" || key === "paper-card")
           ? "h-7 rounded-full px-3 flex items-center justify-center gap-1.5 text-[11px] font-semibold"
           : "w-12 sm:w-14 h-7 rounded-full flex items-center justify-center";
         btn.className = `${layoutClass} transition-all duration-150 cursor-pointer ${isActive ? activeClass : inactiveClass}`;
@@ -5606,7 +5737,7 @@
         const shouldHideBySetting =
           key === "form" && hiddenSettings.hideFormTab;
 
-        const shouldHideInMinimalMode = isMinimalWorkspaceMode && !["portal", "pdf-png", "admin"].includes(key);
+        const shouldHideInMinimalMode = isMinimalWorkspaceMode && !["portal", "pdf-png", "paper-card", "admin"].includes(key);
 
         if (!isDashboardUnlocked && key !== "admin") {
           btn.classList.add("hidden");
@@ -5991,7 +6122,7 @@
     }
 
     function shiftWorkspace(targetViewTab) {
-      if (isMinimalWorkspaceMode && !["portal", "pdf-png", "admin"].includes(targetViewTab)) {
+      if (isMinimalWorkspaceMode && !["portal", "pdf-png", "paper-card", "admin"].includes(targetViewTab)) {
         targetViewTab = "portal";
       }
 
@@ -6012,6 +6143,7 @@
         form: "paneWorkspaceForm",
         portal: "paneWorkspacePortal",
         "pdf-png": "paneWorkspacePdfPng",
+        "paper-card": "paneWorkspacePaperCard",
         database: "paneWorkspaceDb",
         admin: "paneWorkspaceAdmin",
       };
@@ -6092,7 +6224,7 @@
         leftColumn.className = "hidden";
         rightColumn.className = "hidden";
         if (portalSideCol) portalSideCol.classList.add("hidden");
-      } else if (targetViewTab === "pdf-png") {
+      } else if (targetViewTab === "pdf-png" || targetViewTab === "paper-card") {
         mainGrid.className = "hidden";
         leftColumn.className = "hidden";
         rightColumn.className = "hidden";
@@ -17052,6 +17184,7 @@
       document.getElementById("tabFormBtn").classList.add("hidden");
       document.getElementById("tabPortalBtn").classList.remove("hidden");
       document.getElementById("tabPdfPngBtn").classList.add("hidden");
+      document.getElementById("tabPaperCardBtn")?.classList.add("hidden");
       document.getElementById("tabDbBtn").classList.add("hidden");
       const tabAdminBtn = document.getElementById("tabAdminBtn");
       if (tabAdminBtn) {
@@ -17062,6 +17195,7 @@
       document.getElementById("paneWorkspaceForm").classList.add("hidden");
       document.getElementById("paneWorkspacePortal").classList.add("hidden");
       document.getElementById("paneWorkspacePdfPng").classList.add("hidden");
+      document.getElementById("paneWorkspacePaperCard")?.classList.add("hidden");
       document.getElementById("paneWorkspaceDb").classList.add("hidden");
       const dbTopToolbar = document.getElementById("dbTopToolbar");
       if (dbTopToolbar) dbTopToolbar.classList.add("hidden");
@@ -17097,6 +17231,7 @@
       document.getElementById("tabFormBtn").classList.add("hidden");
       document.getElementById("tabPortalBtn").classList.remove("hidden");
       document.getElementById("tabPdfPngBtn").classList.remove("hidden");
+      document.getElementById("tabPaperCardBtn")?.classList.remove("hidden");
       document.getElementById("tabDbBtn").classList.add("hidden");
       document.getElementById("tabAdminBtn").classList.remove("hidden");
 
@@ -29237,6 +29372,450 @@ Your details were incorrect and have been changed/updated, but the update has no
         dd.classList.add('hidden');
       }
     });
+
+    // ── Paper to Double-Side Card (Automatic PDF + OCR + Photo Detection) ──
+    let _paperToCardFile = null;
+    let _paperToCardData = {};
+    let _tesseractLoadPromise = null;
+
+    function _setPaperToCardStatus(msg, isError = false) {
+      const el = document.getElementById('paperToCardStatus');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = isError ? 'text-[11px] font-semibold text-rose-600 min-h-4' : 'text-[11px] text-slate-600 min-h-4';
+    }
+
+    function _setPaperToCardActionButtonsEnabled(enabled) {
+      ['btnPaperToCardSave4x6', 'btnPaperToCardFront', 'btnPaperToCardBack', 'btnPaperToCardPrint'].forEach((id) => {
+        const b = document.getElementById(id);
+        if (b) b.disabled = !enabled;
+      });
+    }
+
+    function resetPaperToCardWorkspace() {
+      _paperToCardFile = null;
+      _paperToCardData = {};
+      const inp = document.getElementById('paperToCardFileInput');
+      if (inp) inp.value = '';
+      const fn = document.getElementById('paperToCardFileName');
+      if (fn) fn.textContent = 'Supports PDF, PNG, JPG, WEBP — Auto-extracts all fields & photo';
+      document.querySelectorAll('[data-ptc-field]').forEach((el) => {
+        if (el.tagName === 'SELECT') el.value = 'M';
+        else el.value = '';
+      });
+      const container = document.getElementById('paperToCardPreviewContainer');
+      if (container) {
+        container.innerHTML = '<p class="text-xs text-slate-400 text-center px-4">Upload an actual NIN paper (PDF or Image) on the left to automatically generate the double-side card.</p>';
+      }
+      _setPaperToCardActionButtonsEnabled(false);
+      _setPaperToCardStatus('Ready to extract NIN paper.');
+    }
+
+    function handlePaperToCardDrop(event) {
+      event.preventDefault();
+      event.currentTarget?.classList?.remove('border-amber-500', 'bg-amber-50');
+      const file = event.dataTransfer?.files?.[0];
+      if (file) void processPaperToCardFile(file);
+    }
+
+    function handlePaperToCardFileSelect(event) {
+      const file = event.target?.files?.[0];
+      if (file) void processPaperToCardFile(file);
+    }
+
+    function reprocessPaperToCardFile() {
+      if (_paperToCardFile) void processPaperToCardFile(_paperToCardFile);
+    }
+
+    function handlePaperToCardManualPhoto(event) {
+      const file = event.target?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = String(reader.result || '');
+        const base64 = res.includes(',') ? res.split(',')[1] : '';
+        if (base64) {
+          _paperToCardData.PortraitImage = base64;
+          _paperToCardData.PortraitStatus = 'PRESENT';
+          renderPaperToCardPreview();
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function onPaperToCardFieldEdit() {
+      document.querySelectorAll('[data-ptc-field]').forEach((el) => {
+        const key = el.getAttribute('data-ptc-field');
+        if (!key) return;
+        _paperToCardData[key] = el.value;
+      });
+      renderPaperToCardPreview();
+    }
+
+    function _populatePaperToCardInputs(data) {
+      document.querySelectorAll('[data-ptc-field]').forEach((el) => {
+        const key = el.getAttribute('data-ptc-field');
+        if (!key) return;
+        if (el.tagName === 'SELECT') {
+          el.value = data[key] === 'F' ? 'F' : 'M';
+        } else {
+          el.value = data[key] || '';
+        }
+      });
+    }
+
+    function renderPaperToCardPreview() {
+      const container = document.getElementById('paperToCardPreviewContainer');
+      if (!container || typeof buildNinFullInfoCardSidesMarkup !== 'function') return;
+      const { frontHtml, backHtml } = buildNinFullInfoCardSidesMarkup(_paperToCardData);
+      container.innerHTML = `${frontHtml}${backHtml}`;
+      // Give unique IDs inside Paper-to-Card pane so they don't collide with #ninSearchResultModal
+      const f = container.querySelector('#ninFullCardFront');
+      const b = container.querySelector('#ninFullCardBack');
+      if (f) f.id = 'ptcFullCardFront';
+      if (b) b.id = 'ptcFullCardBack';
+      _setPaperToCardActionButtonsEnabled(true);
+    }
+
+    async function _loadTesseractOnDemand() {
+      if (typeof Tesseract !== 'undefined') return Tesseract;
+      if (_tesseractLoadPromise) return _tesseractLoadPromise;
+      _tesseractLoadPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+        s.onload = () => resolve(window.Tesseract);
+        s.onerror = () => reject(new Error('Could not load OCR engine (Tesseract.js).'));
+        document.head.appendChild(s);
+      });
+      return _tesseractLoadPromise;
+    }
+
+    async function _detectPortraitFromPaperCanvas(canvas) {
+      // 1. Try face-api.js TinyFaceDetector if available on the upper-right portrait region
+      const w = canvas.width;
+      const h = canvas.height;
+      // In actual NID papers, the portrait sits in the upper-right region (x: 68%-96%, y: 12%-48%)
+      const rx = Math.round(w * 0.65);
+      const ry = Math.round(h * 0.10);
+      const rw = Math.round(w * 0.33);
+      const rh = Math.round(h * 0.42);
+
+      const regionCanvas = document.createElement('canvas');
+      regionCanvas.width = rw;
+      regionCanvas.height = rh;
+      const rCtx = regionCanvas.getContext('2d');
+      if (!rCtx) return '';
+      rCtx.drawImage(canvas, rx, ry, rw, rh, 0, 0, rw, rh);
+
+      // Scan for a rectangular photo box (border or colorful non-white region) inside the right-side ROI
+      try {
+        const imgData = rCtx.getImageData(0, 0, rw, rh).data;
+        let minX = rw, minY = rh, maxX = 0, maxY = 0, hits = 0;
+        for (let y = 4; y < rh - 4; y += 2) {
+          for (let x = 4; x < rw - 4; x += 2) {
+            const idx = (y * rw + x) * 4;
+            const r = imgData[idx], g = imgData[idx + 1], b = imgData[idx + 2];
+            // Detect non-white photo pixels or border pixels
+            if (r < 232 || g < 232 || b < 232) {
+              // Check local saturation or darker area
+              const sat = Math.max(r, g, b) - Math.min(r, g, b);
+              if (sat > 14 || (r < 190 && g < 190 && b < 190)) {
+                if (x < minX) minX = x;
+                if (y < minY) minY = y;
+                if (x > maxX) maxX = x;
+                if (y > maxY) maxY = y;
+                hits++;
+              }
+            }
+          }
+        }
+        if (hits > 120 && (maxX - minX) > rw * 0.22 && (maxY - minY) > rh * 0.22) {
+          const cw = maxX - minX + 4;
+          const ch = maxY - minY + 4;
+          const cropCanvas = document.createElement('canvas');
+          cropCanvas.width = cw;
+          cropCanvas.height = ch;
+          const cCtx = cropCanvas.getContext('2d');
+          if (cCtx) {
+            cCtx.drawImage(regionCanvas, Math.max(0, minX - 2), Math.max(0, minY - 2), cw, ch, 0, 0, cw, ch);
+            const url = cropCanvas.toDataURL('image/jpeg', 0.92);
+            cropCanvas.width = 0;
+            cropCanvas.height = 0;
+            regionCanvas.width = 0;
+            regionCanvas.height = 0;
+            return url.split(',')[1] || '';
+          }
+        }
+      } catch (_) { }
+
+      regionCanvas.width = 0;
+      regionCanvas.height = 0;
+      return '';
+    }
+
+    function parseNinPaperTextToVoterData(rawText) {
+      const text = String(rawText || '').replace(/\r/g, '\n');
+      const lines = text.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      const flat = lines.join('\n');
+
+      const out = {
+        Nidno: '',
+        VoterFirstName: '',
+        VoterMiddleName: '',
+        VoterLastName: '',
+        VoterFirstNameEn: '',
+        VoterMiddleNameEn: '',
+        VoterLastNameEn: '',
+        dobNp: '',
+        Dob: '',
+        GenderCode: 'M',
+        CitizenshipCertificateNumberLoc: '',
+        CitizenshipIssuingDateLoc: '',
+        PermanentStateNameNp: '',
+        PermanentDistrictNameNp: '',
+        PermanentVdcMunicipalityNameNp: '',
+        PermanentWardLoc: '',
+        PermanentVillageTolLoc: '',
+        GrandfatherFirstNameLoc: '',
+        GrandfatherFirstName: '',
+        FatherFirstNameLoc: '',
+        FatherFirstName: '',
+        MotherFirstNameLoc: '',
+        MotherFirstName: '',
+        SpouseFirstNameLoc: '',
+        SpouseFirstName: '',
+        MobileNo: '',
+      };
+
+      const pickAfter = (regex) => {
+        const m = flat.match(regex);
+        return m && m[1] ? m[1].trim() : '';
+      };
+
+      // NIN (e.g. 196-834-365-1 or १९६-८३४-३६५-१)
+      const ninMatch = flat.match(/(\d{3}-\d{3}-\d{3}-\d)/) || flat.match(/([०-९]{3}-[०-९]{3}-[०-९]{3}-[०-९])/);
+      if (ninMatch) {
+        out.Nidno = typeof translateDigits === 'function' ? translateDigits(ninMatch[1], nepaliToEnglishDigits) : ninMatch[1];
+      }
+
+      // Mobile
+      const mobMatch = flat.match(/(?:मोबाइल|Mobile)[^:\n]*:\s*([0-9*X०-९]{7,14})/i);
+      if (mobMatch) out.MobileNo = mobMatch[1].trim();
+
+      // Names (Nepali & English)
+      out.VoterFirstName = pickAfter(/पहिलो नाम\s*:\s*([^\n:]+?)(?=\s+First Name|$)/i);
+      out.VoterFirstNameEn = pickAfter(/First Name\s*:\s*([A-Z.\s]+?)(?=\n|बीचको नाम|$)/i).toUpperCase();
+      out.VoterMiddleName = pickAfter(/बीचको नाम\s*:\s*([^\n:]+?)(?=\s+Middle Name|$)/i);
+      out.VoterMiddleNameEn = pickAfter(/Middle Name\s*:\s*([A-Z.\s]+?)(?=\n|थर|$)/i).toUpperCase();
+      out.VoterLastName = pickAfter(/थर\s*:\s*([^\n:]+?)(?=\s+Last Name|$)/i);
+      out.VoterLastNameEn = pickAfter(/Last Name\s*:\s*([A-Z.\s]+?)(?=\n|जन्म मिति|$)/i).toUpperCase();
+
+      // DOB
+      out.dobNp = pickAfter(/जन्म मिति[^:\n]*:\s*([^\n:]+?)(?=\s+ई\.सं\.|$)/i);
+      out.Dob = pickAfter(/ई\.सं\.\s*:\s*([0-9\-\/]+)/i);
+
+      // Gender
+      const genderRaw = pickAfter(/लिंग\s*:\s*([^\n\s]+)/i);
+      if (/महिला|female|^f$/i.test(genderRaw)) out.GenderCode = 'F';
+
+      // Citizenship
+      out.CitizenshipCertificateNumberLoc = pickAfter(/नागरिकता नम्बर\s*:\s*([^\n:]+?)(?=\s+जारी मिति|$)/i);
+      out.CitizenshipIssuingDateLoc = pickAfter(/जारी मिति\s*:\s*([^\n:]+?)(?=\n|नागरिकता जारी|$)/i);
+      const citDist = pickAfter(/नागरिकता जारी जिल्ला\s*:\s*([^\n:]+?)(?=\s+नागरिकताको किसिम|$)/i);
+      if (citDist) out.PermanentDistrictNameNp = citDist;
+
+      // Permanent Address row: स्थायी : <Province> <District> <Muni> <Ward> <Tole>
+      const permLine = lines.find((l) => /^स्थायी\s*:/.test(l)) || '';
+      if (permLine) {
+        const body = permLine.replace(/^स्थायी\s*:\s*/, '').trim();
+        const tokens = body.split(/\s+/).filter(Boolean);
+        if (tokens.length >= 1) out.PermanentStateNameNp = tokens[0];
+        if (tokens.length >= 2) out.PermanentDistrictNameNp = tokens[1];
+        // Find municipality token ending with पालिका
+        const muniIdx = tokens.findIndex((t, idx) => idx >= 2 && /पालिका$/.test(t));
+        if (muniIdx >= 2) {
+          out.PermanentVdcMunicipalityNameNp = tokens.slice(2, muniIdx + 1).join(' ');
+          if (tokens[muniIdx + 1]) out.PermanentWardLoc = tokens[muniIdx + 1];
+          if (tokens.length > muniIdx + 2) out.PermanentVillageTolLoc = tokens.slice(muniIdx + 2).join(' ');
+        } else if (tokens.length >= 3) {
+          out.PermanentVdcMunicipalityNameNp = tokens[2];
+          if (tokens[3]) out.PermanentWardLoc = tokens[3];
+          if (tokens.length > 4) out.PermanentVillageTolLoc = tokens.slice(4).join(' ');
+        }
+      }
+
+      // Family lines (हजुरबुवा, बुवा, आमा, पति/पत्नी)
+      const parseFamily = (labelRegex) => {
+        const idx = lines.findIndex((l) => labelRegex.test(l));
+        if (idx === -1) return { np: '', en: '' };
+        const npLine = lines[idx].replace(labelRegex, '').replace(/^[:\s]+/, '').trim();
+        let enLine = '';
+        if (lines[idx + 1] && /^[A-Za-z.\s]{3,}$/.test(lines[idx + 1])) {
+          enLine = lines[idx + 1].trim().toUpperCase();
+        }
+        return { np: npLine, en: enLine };
+      };
+
+      const gf = parseFamily(/^हजुरबुवा/);
+      out.GrandfatherFirstNameLoc = gf.np;
+      out.GrandfatherFirstName = gf.en;
+
+      const fa = parseFamily(/^बुवा/);
+      out.FatherFirstNameLoc = fa.np;
+      out.FatherFirstName = fa.en;
+
+      const mo = parseFamily(/^आमा/);
+      out.MotherFirstNameLoc = mo.np;
+      out.MotherFirstName = mo.en;
+
+      const sp = parseFamily(/^पति\/पत्नी/);
+      out.SpouseFirstNameLoc = sp.np;
+      out.SpouseFirstName = sp.en;
+
+      return out;
+    }
+
+    async function processPaperToCardFile(file) {
+      _paperToCardFile = file;
+      const fnEl = document.getElementById('paperToCardFileName');
+      if (fnEl) fnEl.textContent = file.name || 'Uploaded Paper';
+      _setPaperToCardStatus('Extracting text and detecting portrait photo...');
+
+      try {
+        let extractedText = '';
+        const canvas = document.createElement('canvas');
+
+        if (/pdf$/i.test(file.name) || file.type === 'application/pdf') {
+          if (typeof pdfjsLib === 'undefined') throw new Error('PDF.js library is not loaded.');
+          pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          const buffer = await file.arrayBuffer();
+          const password = (document.getElementById('paperToCardPassword')?.value || '').trim();
+          const loadingTask = pdfjsLib.getDocument(password ? { data: buffer, password } : { data: buffer });
+          const pdf = await loadingTask.promise;
+          const page = await pdf.getPage(1);
+
+          // 1. Extract text with coordinates to preserve row/column line order
+          const tc = await page.getTextContent();
+          const rowsMap = new Map();
+          for (const item of tc.items || []) {
+            if (!item.str || !item.str.trim()) continue;
+            const y = Math.round(item.transform[5] / 4) * 4;
+            if (!rowsMap.has(y)) rowsMap.set(y, []);
+            rowsMap.get(y).push({ x: item.transform[4], str: item.str });
+          }
+          const sortedYs = Array.from(rowsMap.keys()).sort((a, b) => b - a);
+          extractedText = sortedYs.map((y) =>
+            rowsMap.get(y).sort((a, b) => a.x - b.x).map((i) => i.str).join(' ')
+          ).join('\n');
+
+          // 2. Render page 1 to canvas for automatic portrait photo cropping
+          const viewport = page.getViewport({ scale: 2.2 });
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            await page.render({ canvasContext: ctx, viewport }).promise;
+          }
+        } else {
+          // Image upload: draw to canvas & run OCR (Tesseract.js eng+nep)
+          const imgUrl = URL.createObjectURL(file);
+          const img = new Image();
+          await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = () => reject(new Error('Could not load uploaded image.'));
+            img.src = imgUrl;
+          });
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          const ctx = canvas.getContext('2d');
+          if (ctx) ctx.drawImage(img, 0, 0);
+          URL.revokeObjectURL(imgUrl);
+
+          _setPaperToCardStatus('Running Nepali + English OCR on uploaded paper image...');
+          const T = await _loadTesseractOnDemand();
+          const res = await T.recognize(canvas, 'eng+nep');
+          extractedText = res?.data?.text || '';
+        }
+
+        const parsed = parseNinPaperTextToVoterData(extractedText);
+        const photoBase64 = await _detectPortraitFromPaperCanvas(canvas);
+        if (photoBase64) {
+          parsed.PortraitImage = photoBase64;
+          parsed.PortraitStatus = 'PRESENT';
+        }
+        canvas.width = 0;
+        canvas.height = 0;
+
+        _paperToCardData = parsed;
+        _populatePaperToCardInputs(parsed);
+        renderPaperToCardPreview();
+        _setPaperToCardStatus('Extraction complete! Review or edit any field below, or download the 4×6 card PNG.');
+      } catch (err) {
+        console.error('[PaperToCard] Extraction failed:', err);
+        _setPaperToCardStatus(`Extraction error: ${err.message}`, true);
+      }
+    }
+
+    async function downloadPaperToCard4x6Sheet() {
+      const f = document.getElementById('ptcFullCardFront');
+      const b = document.getElementById('ptcFullCardBack');
+      if (!f || !b || typeof html2canvas !== 'function') return;
+      const sheet = document.createElement('div');
+      sheet.style.cssText = 'position:fixed;left:-20000px;top:0;width:4in;height:6in;background:#ffffff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.4cm;padding:0.2in;box-sizing:border-box;';
+      sheet.innerHTML = `${f.outerHTML}${b.outerHTML}`;
+      document.body.appendChild(sheet);
+      try {
+        const canvas = await html2canvas(sheet, {
+          backgroundColor: '#ffffff',
+          scale: 5,
+          useCORS: false,
+          width: sheet.offsetWidth,
+          height: sheet.offsetHeight,
+        });
+        const safeName = (_paperToCardData.VoterFirstNameEn || _paperToCardData.Nidno || 'NID').replace(/[^a-zA-Z0-9_-]/g, '_');
+        canvas.toBlob((blob) => {
+          if (blob) downloadPortalBlob(blob, `NID_4x6_Card_${safeName}_${Date.now()}.png`);
+        }, 'image/png');
+      } finally {
+        sheet.remove();
+      }
+    }
+
+    async function downloadPaperToCardSingleSide(side = 'front') {
+      const el = document.getElementById(side === 'back' ? 'ptcFullCardBack' : 'ptcFullCardFront');
+      if (!el || typeof html2canvas !== 'function') return;
+      const clone = el.cloneNode(true);
+      clone.style.position = 'fixed';
+      clone.style.left = '-20000px';
+      clone.style.top = '0';
+      document.body.appendChild(clone);
+      try {
+        const canvas = await html2canvas(clone, {
+          backgroundColor: '#ffffff',
+          scale: 4,
+          useCORS: false,
+          width: clone.offsetWidth,
+          height: clone.offsetHeight,
+        });
+        const safeName = (_paperToCardData.VoterFirstNameEn || _paperToCardData.Nidno || 'NID').replace(/[^a-zA-Z0-9_-]/g, '_');
+        canvas.toBlob((blob) => {
+          if (blob) downloadPortalBlob(blob, `NID_${side}_${safeName}_${Date.now()}.png`);
+        }, 'image/png');
+      } finally {
+        clone.remove();
+      }
+    }
+
+    function printPaperToCard4x6() {
+      const f = document.getElementById('ptcFullCardFront');
+      const b = document.getElementById('ptcFullCardBack');
+      if (!f || !b) return;
+      const html = `<!DOCTYPE html><html lang="ne"><head><meta charset="UTF-8"><title>NID 4x6 Card</title>
+        <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+        <style>@page{size:4in 6in;margin:0}body{margin:0;width:4in;height:6in;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.4cm;padding:0.2in;box-sizing:border-box}</style>
+      </head><body>${f.outerHTML}${b.outerHTML}<script>window.onload=function(){setTimeout(function(){window.print();},500);}<\/script></body></html>`;
+      openPrintablePaperHtml(html, 'width=640,height=840');
+    }
   </script>
 
 </body>

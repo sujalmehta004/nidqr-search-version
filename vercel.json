@@ -19,7 +19,7 @@
     },
     {
       "source": "/api/captcha-store",
-      "destination": "/api/captcha-store.js"
+      "destination": "/api/captcha.js?store=1"
     },
     {
       "source": "/api/request-otp",
@@ -39,11 +39,11 @@
     },
     {
       "source": "/api/voter-names",
-      "destination": "/api/voter-names.js"
+      "destination": "/api/save-voter-list-record.js?voterNames=1"
     },
     {
       "source": "/api/search-by-nin-status",
-      "destination": "/api/search-by-nin-status.js"
+      "destination": "/api/voter-search.js?ninStatus=1"
     },
     {
       "source": "/verify/:nin",
