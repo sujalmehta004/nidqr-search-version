@@ -100,7 +100,7 @@ module.exports = async (req, res) => {
     try {
       await connectToSecondaryDatabase();
       const getVoterNameModel = require('../lib/models/VoterName');
-      const { saveUniqueVoterName, extractVoterNameParts } = require('../lib/voterNameStore');
+      const { saveUniqueVoterName, extractAllVoterNameParts } = require('../lib/voterNameStore');
       const VoterName = await getVoterNameModel();
 
       if (req.method === 'GET') {
@@ -118,25 +118,24 @@ module.exports = async (req, res) => {
             const seenKeys = new Set();
             for (const rec of existingRecords) {
               const payload = (rec.profileData && Object.keys(rec.profileData).length > 0) ? rec.profileData : (rec.rawPayload || {});
-              const parts = extractVoterNameParts(payload);
-              if (!parts.fullNameEn && !parts.fullNameNp) continue;
-              const uniqueKey = `${parts.fullNameEn}::${parts.fullNameNp}`;
-              if (seenKeys.has(uniqueKey)) continue;
-              seenKeys.add(uniqueKey);
-              bulkOps.push({
-                updateOne: {
-                  filter: { uniqueKey },
-                  update: {
-                    $set: {
-                      fullNameEn: parts.fullNameEn, firstNameEn: parts.firstNameEn, middleNameEn: parts.middleNameEn, lastNameEn: parts.lastNameEn,
-                      fullNameNp: parts.fullNameNp, firstNameNp: parts.firstNameNp, middleNameNp: parts.middleNameNp, lastNameNp: parts.lastNameNp,
-                      lastSeenAt: new Date(),
+              for (const parts of extractAllVoterNameParts(payload)) {
+                const uniqueKey = `${parts.fullNameEn}::${parts.fullNameNp}`;
+                if (seenKeys.has(uniqueKey)) continue;
+                seenKeys.add(uniqueKey);
+                bulkOps.push({
+                  updateOne: {
+                    filter: { uniqueKey },
+                    update: {
+                      $set: {
+                        fullNameEn: parts.fullNameEn, firstNameEn: parts.firstNameEn, middleNameEn: parts.middleNameEn, lastNameEn: parts.lastNameEn,
+                        fullNameNp: parts.fullNameNp, firstNameNp: parts.firstNameNp, middleNameNp: parts.middleNameNp, lastNameNp: parts.lastNameNp,
+                        lastSeenAt: new Date(),
+                      },
+                      $setOnInsert: { uniqueKey, hitCount: 1 },
                     },
-                    $setOnInsert: { uniqueKey, hitCount: 1 },
                   },
-                  upsert: true,
-                },
-              });
+                });
+              }
             }
             if (bulkOps.length > 0) {
               await VoterName.bulkWrite(bulkOps, { ordered: false });

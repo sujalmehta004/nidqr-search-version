@@ -8315,6 +8315,8 @@
     let downloadHistoryImageDbPromise = null;
     let downloadHistoryDetailImageUrl = "";
     let downloadHistoryPaperImageUrl = "";
+    let downloadHistoryListImageUrls = new Map();
+    let downloadHistoryListRenderSequence = 0;
     let downloadHistoryDetailLoadSequence = 0;
     let downloadHistoryDetailImageRecord = null;
 
@@ -8547,7 +8549,10 @@
       }
       if (nextEntry.hasFullQualityImage) {
         storeDownloadHistoryImage(nextEntry.id, pngBlob, nextEntry.expiresAt, filename || `${nextEntry.name}.png`)
-          .then(pruneDownloadHistoryImageDb)
+          .then(async () => {
+            await pruneDownloadHistoryImageDb();
+            renderDownloadHistoryList();
+          })
           .catch((error) => {
             console.warn("Could not save the full-quality PNG in download history:", error);
             nextEntry.hasFullQualityImage = false;
@@ -8672,6 +8677,7 @@
       if (paperBlob) {
         const safeName = (nextEntry.name || nextEntry.nin || "NID").replace(/[^a-zA-Z0-9_-]/g, "_");
         storeDownloadHistoryImage(`paper_${nextEntry.id}`, paperBlob, nextEntry.expiresAt, `NID_Paper_${safeName}.png`)
+          .then(renderDownloadHistoryList)
           .catch((error) => console.warn("Could not save the full-quality paper in local history:", error));
       }
     }
@@ -8771,6 +8777,7 @@
         createdAt: existing?.createdAt || now,
         expiresAt,
         hasFullQualityImage: Boolean(existing?.hasFullQualityImage),
+        hasFullQualityDualCard: Boolean(fullDualBlob) || Boolean(existing?.hasFullQualityDualCard),
         isSearchRecord: true,
       };
       try {
@@ -8783,7 +8790,9 @@
       }
       if (fullDualBlob) {
         const safeName = (nextEntry.name || nextEntry.nin || "NID").replace(/[^a-zA-Z0-9_-]/g, "_");
-        storeDownloadHistoryImage(`dual_${entryId}`, fullDualBlob, expiresAt, `NID_4x6_Card_${safeName}.png`).catch(() => { });
+        storeDownloadHistoryImage(`dual_${entryId}`, fullDualBlob, expiresAt, `NID_4x6_Card_${safeName}.png`)
+          .then(renderDownloadHistoryList)
+          .catch((error) => console.warn("Could not save the full-quality dual-side card in local history:", error));
       }
     }
 
@@ -8836,6 +8845,9 @@
     function renderDownloadHistoryList() {
       const list = document.getElementById("downloadHistoryList");
       if (!list) return;
+      const renderSequence = ++downloadHistoryListRenderSequence;
+      downloadHistoryListImageUrls.forEach((url) => URL.revokeObjectURL(url));
+      downloadHistoryListImageUrls = new Map();
       const entries = pruneExpiredDownloadHistory();
       if (!entries.length) {
         list.innerHTML = `
@@ -8894,7 +8906,7 @@
             data-history-id="${safeId}"
             class="history-item w-full rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm hover:border-slate-300 transition-all flex items-center gap-3 cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-300">
             ${thumbnail
-            ? `<img src="${thumbnail}" alt="${safeName}" class="w-12 h-12 object-cover rounded-lg border border-slate-200 bg-slate-100" />`
+            ? `<img src="${entry.hasFullQualityImage ? "" : thumbnail}" ${entry.hasFullQualityImage ? `data-history-full-image="${safeId}" data-history-fallback="${thumbnail}"` : ""} alt="${safeName}" class="w-12 h-12 object-cover rounded-lg border border-slate-200 bg-slate-100" />`
             : `<div class="w-12 h-12 shrink-0 rounded-lg border border-sky-100 bg-sky-50 flex items-center justify-center text-[10px] font-bold text-sky-700">NIN</div>`}
             <div class="min-w-0 flex-1">
               <div class="flex min-w-0 items-center gap-1.5">
@@ -8937,6 +8949,23 @@
           event.stopPropagation();
           const item = getItem();
           if (item?.thumbnailDataUrl) openDownloadHistoryCard(item);
+        });
+      });
+      list.querySelectorAll("[data-history-full-image]").forEach((image) => {
+        readDownloadHistoryImage(image.dataset.historyFullImage).then((record) => {
+          if (renderSequence !== downloadHistoryListRenderSequence || !image.isConnected) return;
+          if (!record) {
+            image.src = image.dataset.historyFallback || "";
+            return;
+          }
+          const url = URL.createObjectURL(record.pngBlob);
+          downloadHistoryListImageUrls.set(image.dataset.historyFullImage, url);
+          image.src = url;
+        }).catch((error) => {
+          console.warn("Could not load a full-quality history thumbnail:", error);
+          if (renderSequence === downloadHistoryListRenderSequence && image.isConnected) {
+            image.src = image.dataset.historyFallback || "";
+          }
         });
       });
     }
@@ -9017,18 +9046,24 @@
       const safeName = String(item?.name || "Unknown Person").trim();
       const safeNin = item?.nin ? String(item.nin).trim() : "NIN not available";
       const dateText = item?.createdAt ? new Date(Number(item.createdAt)).toLocaleString() : "Unknown date";
-      image.src = item?.thumbnailDataUrl || "";
+      image.src = item?.hasFullQualityImage ? "" : (item?.thumbnailDataUrl || "");
       const paperImage = document.getElementById("downloadHistoryDetailPaperImage");
       const paperEmpty = document.getElementById("downloadHistoryDetailPaperEmpty");
       const paperPreview = typeof item?.paperPreviewDataUrl === "string" &&
         /^data:image\/(?:jpeg|png);base64,/i.test(item.paperPreviewDataUrl)
         ? item.paperPreviewDataUrl
         : "";
+      const preferOriginalPaper = Boolean(item?.hasFullQualityPaper);
       if (paperImage) {
-        paperImage.src = paperPreview;
-        paperImage.classList.toggle("hidden", !paperPreview);
+        paperImage.src = preferOriginalPaper ? "" : paperPreview;
+        paperImage.classList.toggle("hidden", preferOriginalPaper || !paperPreview);
       }
-      if (paperEmpty) paperEmpty.classList.toggle("hidden", Boolean(paperPreview));
+      if (paperEmpty) {
+        paperEmpty.textContent = preferOriginalPaper
+          ? "Loading original high-resolution PNG…"
+          : "The paper preview will appear here after you download the NIN paper.";
+        paperEmpty.classList.toggle("hidden", !preferOriginalPaper && Boolean(paperPreview));
+      }
 
       const dualImage = document.getElementById("downloadHistoryDetailDualCardImage");
       const dualEmpty = document.getElementById("downloadHistoryDetailDualCardEmpty");
@@ -9036,11 +9071,17 @@
         /^data:image\/(?:jpeg|png);base64,/i.test(item.dualCardPreviewDataUrl)
         ? item.dualCardPreviewDataUrl
         : "";
+      const preferOriginalDualCard = Boolean(item?.hasFullQualityDualCard || dualPreview);
       if (dualImage) {
-        dualImage.src = dualPreview;
-        dualImage.classList.toggle("hidden", !dualPreview);
+        dualImage.src = preferOriginalDualCard ? "" : dualPreview;
+        dualImage.classList.toggle("hidden", preferOriginalDualCard || !dualPreview);
       }
-      if (dualEmpty) dualEmpty.classList.toggle("hidden", Boolean(dualPreview));
+      if (dualEmpty) {
+        dualEmpty.textContent = preferOriginalDualCard
+          ? "Loading original high-resolution PNG…"
+          : "The front & back 4×6 card preview will appear here for NIN searches.";
+        dualEmpty.classList.toggle("hidden", !preferOriginalDualCard && Boolean(dualPreview));
+      }
 
       name.textContent = safeName;
       meta.textContent = `${safeNin} • ${dateText}`;
@@ -9059,8 +9100,8 @@
       if (status) status.textContent = item?.hasFullQualityImage
         ? "Loading original high-resolution PNG…"
         : (item?.thumbnailDataUrl ? "Card thumbnail preview ready." : "Full-quality PNG is unavailable for this older history entry.");
-      if (printButton) printButton.disabled = !item?.thumbnailDataUrl;
-      if (downloadButton) downloadButton.disabled = !item?.thumbnailDataUrl;
+      if (printButton) printButton.disabled = !item?.thumbnailDataUrl && !item?.hasFullQualityImage;
+      if (downloadButton) downloadButton.disabled = !item?.thumbnailDataUrl && !item?.hasFullQualityImage;
       if (downloadPaperButton) downloadPaperButton.disabled = !paperPreview && !item?.hasFullQualityPaper;
       if (downloadDualButton) downloadDualButton.disabled = !dualPreview;
       if (printDualButton) printDualButton.disabled = !dualPreview;
@@ -9077,8 +9118,28 @@
             paperImage.classList.remove("hidden");
             if (paperEmpty) paperEmpty.classList.add("hidden");
             if (downloadPaperButton) downloadPaperButton.disabled = false;
+          } else if (paperPreview && paperImage) {
+            paperImage.src = paperPreview;
+            paperImage.classList.remove("hidden");
+            if (paperEmpty) paperEmpty.classList.add("hidden");
+            if (downloadPaperButton) downloadPaperButton.disabled = false;
+          } else if (paperEmpty) {
+            paperEmpty.textContent = "The original paper PNG is no longer available in local history.";
+            if (downloadPaperButton) downloadPaperButton.disabled = true;
           }
-        }).catch((error) => console.warn("Could not load high-resolution paper preview:", error));
+        }).catch((error) => {
+          console.warn("Could not load high-resolution paper preview:", error);
+          if (requestSequence !== downloadHistoryDetailLoadSequence) return;
+          if (!paperPreview || !paperImage) {
+            if (paperEmpty) paperEmpty.textContent = "The original paper PNG is no longer available in local history.";
+            if (downloadPaperButton) downloadPaperButton.disabled = true;
+            return;
+          }
+          paperImage.src = paperPreview;
+          paperImage.classList.remove("hidden");
+          if (paperEmpty) paperEmpty.classList.add("hidden");
+          if (downloadPaperButton) downloadPaperButton.disabled = false;
+        });
 
         readDownloadHistoryImage(`dual_${item.id}`).then((dualRec) => {
           if (requestSequence !== downloadHistoryDetailLoadSequence || !modal.classList.contains("flex")) return;
@@ -9090,8 +9151,28 @@
             if (dualEmpty) dualEmpty.classList.add("hidden");
             if (downloadDualButton) downloadDualButton.disabled = false;
             if (printDualButton) printDualButton.disabled = false;
+          } else if (dualPreview && dualImage) {
+            dualImage.src = dualPreview;
+            dualImage.classList.remove("hidden");
+            if (dualEmpty) dualEmpty.classList.add("hidden");
+          } else if (dualEmpty) {
+            dualEmpty.textContent = "The original dual-side card PNG is no longer available in local history.";
           }
-        }).catch(() => { });
+        }).catch((error) => {
+          console.warn("Could not load high-resolution dual-card preview:", error);
+          if (requestSequence !== downloadHistoryDetailLoadSequence) return;
+          if (!dualPreview || !dualImage) {
+            if (dualEmpty) dualEmpty.textContent = "The original dual-side card PNG is no longer available in local history.";
+            if (downloadDualButton) downloadDualButton.disabled = true;
+            if (printDualButton) printDualButton.disabled = true;
+            return;
+          }
+          dualImage.src = dualPreview;
+          dualImage.classList.remove("hidden");
+          if (dualEmpty) dualEmpty.classList.add("hidden");
+          if (downloadDualButton) downloadDualButton.disabled = false;
+          if (printDualButton) printDualButton.disabled = false;
+        });
       }
 
       if (!item?.hasFullQualityImage) return;
@@ -9099,6 +9180,9 @@
         if (requestSequence !== downloadHistoryDetailLoadSequence || !modal.classList.contains("flex")) return;
         if (!record) {
           if (status) status.textContent = "The original PNG has expired or is no longer available. This history preview is only a thumbnail.";
+          image.src = item.thumbnailDataUrl || "";
+          if (printButton) printButton.disabled = !item.thumbnailDataUrl;
+          if (downloadButton) downloadButton.disabled = !item.thumbnailDataUrl;
           return;
         }
         downloadHistoryDetailImageRecord = record;
@@ -9119,6 +9203,9 @@
         console.warn("Could not load high-resolution history image:", error);
         if (requestSequence === downloadHistoryDetailLoadSequence && status) {
           status.textContent = "Could not load the full-quality PNG from local history.";
+          image.src = item?.thumbnailDataUrl || "";
+          if (printButton) printButton.disabled = !item?.thumbnailDataUrl;
+          if (downloadButton) downloadButton.disabled = !item?.thumbnailDataUrl;
         }
       });
     }
@@ -10698,7 +10785,7 @@
     function openCardActivationCaptchaRetryModal({ nin = rdModal_nin, code = "", session = "", notice = "" } = {}) {
       const target = String(nin || "").trim();
       const state = cardActivationOtpStates.get(target);
-      if (!state || state.status !== "requesting") return false;
+      if (!state || !["requesting", "captcha-required"].includes(state.status)) return false;
       if (typeof window.openUpdateCaptchaOnlyModal !== "function") {
         markCardActivationOtpFailure(target, "The universal captcha dialog is unavailable. Reopen this record and try again.");
         rdModalShowErr(1, "The universal captcha dialog is unavailable. Close this record and retry.");
@@ -10712,7 +10799,16 @@
         compact: true,
         title: "Captcha required",
         description: "Enter a captcha to continue this OTP request.",
-        onSaved: (newCode, newSession) => requestCardActivationOtpWithCaptcha(target, newCode, newSession),
+        onSaved: (newCode, newSession) => {
+          const currentState = cardActivationOtpStates.get(target);
+          if (currentState) {
+            currentState.status = "requesting";
+            currentState.requestedAt = Date.now();
+            currentState.message = "";
+            renderCardActivationTable();
+          }
+          return requestCardActivationOtpWithCaptcha(target, newCode, newSession);
+        },
         onCancel: () => markCardActivationOtpFailure(target, "Captcha entry was cancelled.")
       });
       return true;
@@ -12578,10 +12674,16 @@
 
     // Persist captcha to localStorage AND MongoDB database
     async function savePortalCaptcha(code, session, explicitTime = null, requireDbSync = false) {
-      if (!code) return;
+      if (!code) return { localSaved: false, databaseSynced: false };
       const cleanCode = String(code).trim();
-      const existingCode = (localStorage.getItem(SAVED_CAPTCHA_CODE_KEY) || '').trim();
-      const existingTime = parseInt(localStorage.getItem(SAVED_CAPTCHA_TIME_KEY) || '0', 10);
+      let existingCode = "";
+      let existingTime = 0;
+      try {
+        existingCode = (localStorage.getItem(SAVED_CAPTCHA_CODE_KEY) || '').trim();
+        existingTime = parseInt(localStorage.getItem(SAVED_CAPTCHA_TIME_KEY) || '0', 10);
+      } catch (error) {
+        console.warn("Could not read the saved captcha from this device:", error);
+      }
 
       // Do NOT refresh the timer when reusing captcha: keep active continuously from original save time!
       let ts = explicitTime;
@@ -12593,36 +12695,59 @@
         }
       }
 
-      if (!requireDbSync) {
-        try {
-          localStorage.setItem(SAVED_CAPTCHA_CODE_KEY, cleanCode);
-          localStorage.setItem(SAVED_CAPTCHA_TIME_KEY, String(ts));
-          if (session) localStorage.setItem(SAVED_CAPTCHA_SESSION_KEY, session);
-        } catch (e) { }
+      const cleanSession = String(session || window._currentCaptchaSession || "");
+      let localSaved = false;
+      try {
+        localStorage.setItem(SAVED_CAPTCHA_CODE_KEY, cleanCode);
+        localStorage.setItem(SAVED_CAPTCHA_TIME_KEY, String(ts));
+        if (cleanSession) localStorage.setItem(SAVED_CAPTCHA_SESSION_KEY, cleanSession);
+        localSaved = true;
+      } catch (error) {
+        console.warn("Could not save captcha on this device:", error);
+      }
+      if (cleanSession) window._currentCaptchaSession = cleanSession;
+      try {
         updateSavedCaptchaIndicator();
+      } catch (error) {
+        console.warn("Could not refresh the saved captcha indicator:", error);
       }
 
-      const persistRequest = fetch(`${API_BASE}/api/captcha-store`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: cleanCode, session: session || window._currentCaptchaSession || '', savedAt: new Date(ts).toISOString() })
-      });
-      if (requireDbSync) {
-        let response;
-        try {
-          response = await persistRequest;
-        } catch (error) {
-          throw new Error(`Could not save captcha to the shared database: ${error.message}`);
+      const persistRequest = async () => {
+        let lastError = null;
+        for (const endpoint of [`${API_BASE}/api/captcha-store`, `${API_BASE}/api/captcha?action=store`]) {
+          try {
+            const response = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ code: cleanCode, session: cleanSession, savedAt: new Date(ts).toISOString() })
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || data.success === false || data.error) {
+              throw new Error(data.details || data.error || `Request failed (${response.status} ${response.statusText}).`);
+            }
+            return data;
+          } catch (error) {
+            lastError = error;
+          }
         }
-        if (!response.ok) {
-          throw new Error(`Could not save captcha to the shared database (${response.status} ${response.statusText}).`);
-        }
+        throw lastError || new Error("Could not save captcha to the shared database.");
+      };
+
+      if (!requireDbSync) {
+        persistRequest().catch((error) => console.warn('Could not persist shared captcha:', error));
+        return { localSaved, databaseSynced: false };
+      }
+
+      try {
+        await persistRequest();
         const syncedCaptcha = await syncCaptchaFromDb(true, true);
         if (!syncedCaptcha || syncedCaptcha.code !== cleanCode) {
-          throw new Error('Captcha was not confirmed in the shared database. Try syncing again.');
+          throw new Error('Captcha was saved locally, but the shared database did not confirm it.');
         }
-      } else {
-        persistRequest.catch((error) => console.warn('Could not persist shared captcha:', error));
+        return { localSaved, databaseSynced: true };
+      } catch (error) {
+        console.warn("Captcha is saved locally, but shared database sync failed:", error);
+        return { localSaved, databaseSynced: false, error };
       }
     }
 
@@ -12732,6 +12857,13 @@
         if (timer) timer.textContent = '';
       }
     }
+
+    window.addEventListener('storage', (event) => {
+      if (![SAVED_CAPTCHA_CODE_KEY, SAVED_CAPTCHA_SESSION_KEY, SAVED_CAPTCHA_TIME_KEY].includes(event.key)) return;
+      const session = localStorage.getItem(SAVED_CAPTCHA_SESSION_KEY) || '';
+      window._currentCaptchaSession = session;
+      updateSavedCaptchaIndicator();
+    });
 
     async function loadPortalCaptcha(bulkMode = null) {
       if (typeof bulkMode === "boolean") {
@@ -12953,6 +13085,7 @@
       outputRecord.ccnIssuingDateLoc = ccnIssuingDateLocRaw;
       outputRecord.status = "requesting";
       outputRecord.message = "";
+      outputRecord.requestStartedAt = Date.now();
       renderSearchOutputRecords();
 
       // Save valid captcha code & session for subsequent automatic reuses
@@ -12994,6 +13127,7 @@
           btn.disabled = false;
           btn.innerHTML = originalText;
           outputRecord.status = "captcha-required";
+          outputRecord.requestStartedAt = 0;
           outputRecord.message = "Captcha expired or invalid. Enter a fresh captcha to retry this record.";
           const captchaInput = document.getElementById("portalCaptchaCode");
           if (captchaInput) captchaInput.value = "";
@@ -13006,6 +13140,7 @@
 
         const isNoRecord = isNidNoRecordResponse(_resolvedCode, _rawText);
         if (_resolvedCode === "MOBILE_NOT_REGISTERED" || (_rawText && _rawText.includes("MOBILE_NOT_REGISTERED")) || isNoRecord) {
+          outputRecord.requestStartedAt = 0;
           outputRecord.status = "error";
           outputRecord.message = isNoRecord ? NID_NO_RECORD_RESPONSE_MESSAGE : (_rawText || _resolvedCode);
           renderSearchOutputRecords();
@@ -13018,10 +13153,12 @@
 
         if (!res.ok) {
           const errMsg = _rawText || res.statusText || "OTP request failed";
-          outputRecord.status = "error";
+          const captchaError = /captcha/i.test(errMsg);
+          outputRecord.requestStartedAt = 0;
+          outputRecord.status = captchaError ? "captcha-required" : "error";
           outputRecord.message = normalizeNidSearchResponse(_resolvedCode, errMsg);
           renderSearchOutputRecords();
-          if (/captcha/i.test(errMsg)) {
+          if (captchaError) {
             await clearSavedPortalCaptcha(true, false);
             await openSearchOutputCaptchaModal(outputRecord.id, errMsg);
             return;
@@ -13031,19 +13168,28 @@
         }
 
         if (typeof responseBody === "string") {
-          outputRecord.status = "error";
+          const captchaError = /captcha/i.test(responseBody);
+          outputRecord.requestStartedAt = 0;
+          outputRecord.status = captchaError ? "captcha-required" : "error";
           outputRecord.message = normalizeNidSearchResponse(_resolvedCode, responseBody);
           renderSearchOutputRecords();
+          if (captchaError) {
+            await clearSavedPortalCaptcha(true, false);
+            await openSearchOutputCaptchaModal(outputRecord.id, outputRecord.message);
+            return;
+          }
           showSearchOutputResultModal(isNidServerBusyResponse(responseBody) ? "NID service busy" : "Search error", outputRecord.message);
           return;
         }
 
         const responseMsg = extractOtpResponseMessage(responseBody);
         if (responseMsg) {
-          outputRecord.status = "error";
+          const captchaError = /captcha/i.test(responseMsg);
+          outputRecord.requestStartedAt = 0;
+          outputRecord.status = captchaError ? "captcha-required" : "error";
           outputRecord.message = normalizeNidSearchResponse(_resolvedCode, responseMsg);
           renderSearchOutputRecords();
-          if (/captcha/i.test(responseMsg)) {
+          if (captchaError) {
             await clearSavedPortalCaptcha(true, false);
             await openSearchOutputCaptchaModal(outputRecord.id, responseMsg);
             return;
@@ -13078,6 +13224,7 @@
         outputRecord.maskedMobile = data.maskedMobile || "";
         outputRecord.otpRequestedAt = Date.now();
         outputRecord.expiresAt = outputRecord.otpRequestedAt + SEARCH_OUTPUT_OTP_TTL_MS;
+        outputRecord.requestStartedAt = 0;
         outputRecord.status = "otp-sent";
         outputRecord.message = "";
         renderSearchOutputRecords();
@@ -18042,12 +18189,14 @@
     let currentNinVoterData = null;
     const SEARCH_OUTPUT_OTP_TTL_MS = 5 * 60 * 1000;
     const SEARCH_OUTPUT_STORAGE_KEY = "nidqr_search_output_session_v1";
+    const CARD_ACTIVATION_OTP_STORAGE_KEY = "nidqr_card_activation_otp_v1";
     let searchOutputRecords = [];
     let selectedSearchOutputId = "";
     let selectedSearchHistoryNin = "";
     let searchOutputDetailRecordId = "";
     const cardActivationOutputNumbers = new Map();
     const cardActivationOtpStates = new Map();
+    let lastCardActivationOtpStorageValue = "";
     let cardActivationOtpTimerInterval = null;
     let activeCardActivationDatePicker = null;
     let cardActivationLoading = false;
@@ -18111,6 +18260,7 @@
         transactionId: "",
         maskedMobile: "",
         otp: "",
+        requestStartedAt: 0,
         otpRequestedAt: 0,
         expiresAt: 0,
         downloadToken: "",
@@ -18295,9 +18445,17 @@
         : record.status === "verified" ? `<p class="text-[10px] font-semibold text-emerald-700">OTP verified${record.thumbnailDataUrl ? " · card ready" : ""}</p>`
           : `<span class="text-[10px] text-slate-400">Not downloaded</span>`;
       const expiredMessageAlreadyShown = record.status === "expired" && /expired/i.test(record.message || "");
-      const messageMarkup = record.message && !expiredMessageAlreadyShown
-        ? `<p role="alert" class="mt-1 max-w-56 line-clamp-2 break-words text-[10px] text-rose-600">${escapeHtml(record.message)}</p>`
-        : "";
+      const messageMarkup = [
+        record.message && !expiredMessageAlreadyShown
+          ? `<p role="alert" class="mt-1 max-w-56 line-clamp-2 break-words text-[10px] text-rose-600">${escapeHtml(record.message)}</p>`
+          : "",
+        record.status === "captcha-required"
+          ? `<button type="button" onclick="event.stopPropagation();openSearchOutputCaptchaModal('${recordId}', 'Enter a fresh captcha to retry this OTP request.')"
+              class="mt-1 inline-flex w-fit items-center rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-900 hover:bg-amber-100">
+              Enter fresh captcha
+            </button>`
+          : "",
+      ].join("");
 
       const cellPad = inModal ? "px-3 py-2" : "px-2 py-2";
       const searchedCell = inModal ? `
@@ -18603,7 +18761,7 @@
           const recordKey = String(record.ninEn || record._id || record.ninNp || "").trim();
           const activationStatus = cardActivationOtpStates.get(recordKey)?.status;
           const keepVisibleForActivation = [
-            "requesting", "otp-sent", "verifying", "otp-verified", "downloading",
+            "requesting", "captcha-required", "otp-sent", "verifying", "otp-verified", "downloading",
             "scanning", "saving-token", "token-required", "verified"
           ].includes(activationStatus);
           if (!visibleBuckets.has(bucket) && !keepVisibleForActivation) return false;
@@ -18640,8 +18798,9 @@
 
     function markCardActivationOtpFailure(nin, message) {
       const state = cardActivationOtpStates.get(String(nin || "").trim());
-      if (!state || state.status !== "requesting") return;
+      if (!state || !["requesting", "captcha-required"].includes(state.status)) return;
       state.status = "failed";
+      state.requestedAt = Date.now();
       state.message = String(message || "OTP request failed.");
       renderCardActivationTable();
     }
@@ -18668,13 +18827,107 @@
           status: "failed",
           transactionId: "",
           maskedMobile: "",
-          requestedAt: 0,
+          requestedAt: Date.now(),
           expiresAt: 0,
           otp: "",
           message: String(row.errorMsg || "OTP request failed.")
         });
       }
     }
+
+    function persistCardActivationOtpStates() {
+      try {
+        const now = Date.now();
+        const persistedStates = Array.from(cardActivationOtpStates.entries())
+          .filter(([, state]) => {
+            if (state.status === "otp-sent") return Number(state.expiresAt) > now;
+            if (state.status === "verifying") return now - Number(state.verificationStartedAt || 0) < 2 * 60 * 1000;
+            if (state.status === "requesting") return now - Number(state.requestedAt || 0) < 2 * 60 * 1000;
+            return ["captcha-required", "failed"].includes(state.status) &&
+              now - Number(state.requestedAt || 0) < 15 * 60 * 1000;
+          })
+          .slice(-500)
+          .map(([key, state]) => [key, {
+            status: state.status,
+            transactionId: String(state.transactionId || ""),
+            maskedMobile: String(state.maskedMobile || ""),
+            requestedAt: Number(state.requestedAt) || 0,
+            expiresAt: Number(state.expiresAt) || 0,
+            verificationStartedAt: Number(state.verificationStartedAt) || 0,
+            message: String(state.message || "").slice(0, 300),
+          }]);
+        const serialized = JSON.stringify(persistedStates);
+        if (serialized === lastCardActivationOtpStorageValue) return;
+        localStorage.setItem(CARD_ACTIVATION_OTP_STORAGE_KEY, serialized);
+        lastCardActivationOtpStorageValue = serialized;
+      } catch (error) {
+        console.warn("Could not share card activation OTP state between tabs:", error);
+      }
+    }
+
+    function restoreCardActivationOtpStates() {
+      try {
+        const raw = localStorage.getItem(CARD_ACTIVATION_OTP_STORAGE_KEY);
+        if (!raw) return;
+        const savedStates = JSON.parse(raw);
+        if (!Array.isArray(savedStates)) throw new Error("Saved card activation OTP state is invalid.");
+        const now = Date.now();
+        const allowedStatuses = new Set(["requesting", "otp-sent", "verifying", "captcha-required", "failed"]);
+        for (const entry of savedStates) {
+          if (!Array.isArray(entry)) continue;
+          const [key, savedState] = entry;
+          if (typeof key !== "string" || !savedState || !allowedStatuses.has(savedState.status)) continue;
+          const currentState = cardActivationOtpStates.get(key);
+          if (currentState && currentState.requestedAt > Number(savedState.requestedAt || 0)) continue;
+          let status = savedState.status;
+          let message = String(savedState.message || "").slice(0, 300);
+          const requestedAt = Number(savedState.requestedAt) || 0;
+          const expiresAt = Number(savedState.expiresAt) || 0;
+          if (status === "requesting" && now - requestedAt >= 2 * 60 * 1000) {
+            status = "failed";
+            message = "The OTP request was interrupted. Request a new OTP to continue.";
+          } else if (status === "verifying" && now - Number(savedState.verificationStartedAt || 0) >= 2 * 60 * 1000) {
+            status = expiresAt > now ? "otp-sent" : "failed";
+            message = status === "failed" ? "This OTP has expired. Request a new OTP to continue." : "";
+          } else if (status === "otp-sent" && expiresAt <= now) {
+            status = "failed";
+            message = "This OTP has expired. Request a new OTP to continue.";
+          }
+          cardActivationOtpStates.set(key, {
+            status,
+            transactionId: String(savedState.transactionId || ""),
+            maskedMobile: String(savedState.maskedMobile || ""),
+            requestedAt,
+            expiresAt,
+            verificationStartedAt: Number(savedState.verificationStartedAt) || 0,
+            otp: "",
+            tokenInput: "",
+            message,
+          });
+        }
+        lastCardActivationOtpStorageValue = raw;
+      } catch (error) {
+        console.warn("Could not restore card activation OTP state:", error);
+      }
+    }
+
+    window.addEventListener("storage", (event) => {
+      if (event.key !== CARD_ACTIVATION_OTP_STORAGE_KEY) return;
+      lastCardActivationOtpStorageValue = event.newValue || "";
+      try {
+        const sharedKeys = new Set((JSON.parse(event.newValue || "[]") || [])
+          .filter((entry) => Array.isArray(entry) && typeof entry[0] === "string")
+          .map((entry) => entry[0]));
+        const sharedStatuses = new Set(["requesting", "otp-sent", "verifying", "captcha-required", "failed"]);
+        for (const [key, state] of cardActivationOtpStates) {
+          if (sharedStatuses.has(state.status) && !sharedKeys.has(key)) cardActivationOtpStates.delete(key);
+        }
+      } catch (error) {
+        console.warn("Could not reconcile card activation state from another tab:", error);
+      }
+      restoreCardActivationOtpStates();
+      renderCardActivationTable();
+    });
 
     function updateCardActivationOtpValue(input) {
       const key = String(input?.dataset?.cardActivationOtp || "").trim();
@@ -18691,6 +18944,7 @@
     function renderCardActivationTable() {
       const tbody = document.getElementById("cardActivationRows");
       if (!tbody) return;
+      persistCardActivationOtpStates();
       const typedOtpValues = new Map(Array.from(tbody.querySelectorAll("[data-card-activation-otp]"))
         .map((input) => [input.dataset.cardActivationOtp, input.value]));
       const activeInput = tbody.contains(document.activeElement) &&
@@ -18783,7 +19037,7 @@
               class="h-8 w-24 rounded-md border ${otpExpired ? "border-rose-300 bg-rose-50" : "border-slate-300 bg-white"} px-2 text-center font-mono text-xs font-semibold tracking-widest text-slate-800 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" />`
           : ["requesting", "verifying"].includes(otpState?.status)
             ? `<span class="inline-flex items-center gap-1.5 text-[10px] font-semibold text-sky-700"><span class="h-3 w-3 animate-spin rounded-full border-2 border-sky-500 border-t-transparent"></span>${otpState.status === "requesting" ? "Requesting OTP…" : "Verifying OTP…"}</span>`
-            : `<span class="text-[10px] ${["verified", "token-required", "token-error", "otp-verified"].includes(otpState?.status) ? "font-semibold text-emerald-700" : otpState?.status === "failed" || otpState?.status === "token-error" ? "text-rose-700" : "text-slate-400"}">${["verified", "token-required", "token-error", "otp-verified"].includes(otpState?.status) ? "OTP verified" : otpState?.status === "failed" ? "Request failed" : "Not requested"}</span>`;
+            : `<span class="text-[10px] ${["verified", "token-required", "token-error", "otp-verified"].includes(otpState?.status) ? "font-semibold text-emerald-700" : otpState?.status === "failed" || otpState?.status === "token-error" ? "text-rose-700" : otpState?.status === "captcha-required" ? "font-semibold text-amber-800" : "text-slate-400"}">${["verified", "token-required", "token-error", "otp-verified"].includes(otpState?.status) ? "OTP verified" : otpState?.status === "failed" ? "Request failed" : otpState?.status === "captcha-required" ? "Fresh captcha required" : "Not requested"}</span>`;
         const otpActions = otpState?.status === "otp-sent" || otpState?.status === "verifying"
           ? `<div class="flex flex-wrap justify-end gap-1.5">
               <button type="button" onclick="verifyCardActivationOtp('${safeKey}')" ${otpState.status === "verifying" ? "disabled" : ""}
@@ -18797,7 +19051,7 @@
                 onclick="event.stopPropagation();startCardActivationOtp(this.dataset.cardActivationNin, true)"
                 ${key ? "" : "disabled"}
                 class="whitespace-nowrap rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-[10px] font-semibold text-sky-800 transition hover:border-sky-300 hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50">
-                ${otpState?.status === "failed" ? "Retry OTP" : "Request OTP"}
+                ${otpState?.status === "captcha-required" ? "Enter captcha" : otpState?.status === "failed" ? "Retry OTP" : "Request OTP"}
               </button>`;
         const tokenProgress = ["downloading", "scanning", "saving-token"].includes(otpState?.status);
         const tokenCell = tokenProgress
@@ -18856,8 +19110,8 @@
               ${otpState?.expiresAt && !["verified", "otp-verified", "downloading", "scanning", "saving-token", "token-required"].includes(otpState.status)
             ? `<span class="mt-1 block whitespace-nowrap text-[10px] font-semibold ${otpExpired ? "text-rose-700" : "text-slate-500"}">${formatCardActivationOtpTimer(otpState)}</span>`
             : ""}
-              ${otpState?.message && ["failed", "otp-sent", "otp-verified"].includes(otpState.status)
-            ? `<span class="mt-1 block max-w-40 text-[9px] text-rose-700">${escapeHtml(otpState.message)}</span>` : ""}
+              ${otpState?.message && ["failed", "captcha-required", "otp-sent", "otp-verified"].includes(otpState.status)
+            ? `<span class="mt-1 block max-w-40 text-[9px] ${otpState.status === "captcha-required" ? "text-amber-800" : "text-rose-700"}">${escapeHtml(otpState.message)}</span>` : ""}
             </td>
             <td class="min-w-48 max-w-72 border-r border-slate-100 px-3 py-3 align-middle">
               ${tokenCell}
@@ -18885,6 +19139,7 @@
     }
 
     function openCardActivationModal() {
+      restoreCardActivationOtpStates();
       const modal = document.getElementById("cardActivationModal");
       if (!modal) return;
       modal.classList.remove("hidden");
@@ -18982,7 +19237,7 @@
         status: "requesting",
         transactionId: "",
         maskedMobile: "",
-        requestedAt: 0,
+        requestedAt: Date.now(),
         expiresAt: 0,
         otp: "",
         message: ""
@@ -19058,6 +19313,10 @@
         if (requestFailed) {
           const message = String(errorMessage || responseCode || "OTP request failed.");
           if (rdIsInvalidCaptchaError(`${message} ${responseCode || ""}`)) {
+            state.status = "captcha-required";
+            state.requestedAt = Date.now();
+            state.message = "Saved captcha was rejected. Enter a fresh captcha to retry.";
+            renderCardActivationTable();
             openCardActivationCaptchaRetryModal({
               nin: target,
               notice: "The saved captcha was rejected. Enter a fresh captcha; it will be saved and synced before retrying."
@@ -19114,6 +19373,7 @@
 
       otpState.otp = otp;
       otpState.status = "verifying";
+      otpState.verificationStartedAt = Date.now();
       otpState.message = "";
       renderCardActivationTable();
       processCardActivationOtp(target, otp, record, otpState);
@@ -19342,7 +19602,7 @@
             status: "requesting",
             transactionId: "",
             maskedMobile: "",
-            requestedAt: 0,
+            requestedAt: Date.now(),
             expiresAt: 0,
             otp: "",
             message: ""
@@ -19368,6 +19628,7 @@
 
     function isSearchOutputTableRecord(record) {
       return isSearchOutputOtpSent(record) ||
+        ["captcha-required", "requesting"].includes(record.status) ||
         (record.source === "nin" && Boolean(record.verificationStarted));
     }
 
@@ -19708,6 +19969,7 @@
 
       record.status = "requesting";
       record.message = "";
+      record.requestStartedAt = Date.now();
       renderSearchOutputRecords();
       const submit = document.getElementById("searchOutputCaptchaSubmit");
       if (submit) {
@@ -19738,6 +20000,7 @@
           (/captcha|session/i.test(errorMessage) &&
             /invalid|expire|expired|missing|wrong|गलत|मिल्दैन/i.test(errorMessage));
         if (!response.ok || responseMessage) {
+          record.requestStartedAt = 0;
           record.status = isCaptchaError ? "captcha-required" : "error";
           record.message = noRecordResponse || serverBusyResponse
             ? normalizeNidSearchResponse(responseCode, errorMessage)
@@ -19764,6 +20027,7 @@
         }
 
         if (!responseBody || typeof responseBody !== "object" || !responseBody.transactionId) {
+          record.requestStartedAt = 0;
           record.status = "error";
           record.message = "The OTP service did not return a transaction ID. Request a new OTP and try again.";
           renderSearchOutputRecords();
@@ -19778,6 +20042,7 @@
           responseBody.mobile || record.outputNumber || "";
         record.otpRequestedAt = Date.now();
         record.expiresAt = record.otpRequestedAt + SEARCH_OUTPUT_OTP_TTL_MS;
+        record.requestStartedAt = 0;
         record.status = "otp-sent";
         record.message = "";
         persistSearchRecordHistory(record);
@@ -19785,6 +20050,7 @@
         updateSearchOutputTimers();
         closeSearchOutputCaptchaModal();
       } catch (error) {
+        record.requestStartedAt = 0;
         record.status = "error";
         record.message = `Network error requesting OTP: ${error.message}`;
         renderSearchOutputRecords();
@@ -19935,6 +20201,7 @@
           transactionId: record.transactionId,
           maskedMobile: record.maskedMobile,
           otpRequestedAt: record.otpRequestedAt,
+          requestStartedAt: record.requestStartedAt,
           expiresAt: record.expiresAt,
           downloadToken: record.downloadToken,
           status: record.status,
@@ -19945,15 +20212,19 @@
           ),
           downloadError: Boolean(record.downloadError),
         }));
-        sessionStorage.setItem(SEARCH_OUTPUT_STORAGE_KEY, JSON.stringify(savedRecords));
+        localStorage.setItem(SEARCH_OUTPUT_STORAGE_KEY, JSON.stringify(savedRecords));
       } catch (error) {
-        console.warn("Could not save search output for this session:", error);
+        console.warn("Could not save search output for other tabs:", error);
       }
     }
 
     function restoreSearchOutputRecords() {
       try {
-        const raw = sessionStorage.getItem(SEARCH_OUTPUT_STORAGE_KEY);
+        let raw = localStorage.getItem(SEARCH_OUTPUT_STORAGE_KEY);
+        if (!raw) {
+          raw = sessionStorage.getItem(SEARCH_OUTPUT_STORAGE_KEY);
+          if (raw) localStorage.setItem(SEARCH_OUTPUT_STORAGE_KEY, raw);
+        }
         const parsed = raw ? JSON.parse(raw) : [];
         if (!Array.isArray(parsed)) throw new Error("Saved search output is not a record list.");
         const validStatuses = new Set(["ready", "captcha-required", "requesting", "otp-sent", "verified", "expired", "error"]);
@@ -19964,8 +20235,9 @@
           .map((record) => {
             let status = validStatuses.has(record.status) ? record.status : "ready";
             let message = String(record.message || "").slice(0, 500);
+            const requestStartedAt = Number(record.requestStartedAt) || 0;
             const expiresAt = Number(record.expiresAt) || 0;
-            if (status === "requesting") {
+            if (status === "requesting" && now - requestStartedAt >= 2 * 60 * 1000) {
               status = "ready";
               message = "The OTP request was interrupted by a page refresh. Request a new OTP to continue.";
             } else if (status === "otp-sent" && expiresAt <= now) {
@@ -19990,6 +20262,7 @@
               transactionId: String(record.transactionId || "").slice(0, 300),
               maskedMobile: String(record.maskedMobile || "").slice(0, 40),
               otp: "",
+              requestStartedAt,
               otpRequestedAt: Number(record.otpRequestedAt) || 0,
               expiresAt,
               downloadToken: String(record.downloadToken || "").slice(0, 1000),
@@ -20015,6 +20288,16 @@
         console.warn("Could not restore search output for this session:", error);
       }
     }
+
+    window.addEventListener("storage", (event) => {
+      if (event.key !== SEARCH_OUTPUT_STORAGE_KEY) return;
+      const enteredOtpValues = new Map(searchOutputRecords.map((record) => [record.id, record.otp || ""]));
+      restoreSearchOutputRecords();
+      searchOutputRecords.forEach((record) => {
+        if (enteredOtpValues.has(record.id)) record.otp = enteredOtpValues.get(record.id);
+      });
+      renderSearchOutputRecords();
+    });
 
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", restoreSearchOutputRecords, { once: true });
@@ -26340,9 +26623,10 @@ Your details were incorrect and have been changed/updated, but the update has no
           btn.textContent = 'Saving...';
         }
 
+        let captchaSaveResult = { databaseSynced: true };
         try {
           if (typeof savePortalCaptcha === 'function') {
-            await savePortalCaptcha(val, window._currentCaptchaSession, null, true);
+            captchaSaveResult = await savePortalCaptcha(val, window._currentCaptchaSession, null, true);
           } else {
             const now = Date.now();
             localStorage.setItem(SAVED_CAPTCHA_CODE_KEY, val);
@@ -26353,6 +26637,7 @@ Your details were incorrect and have been changed/updated, but the update has no
               body: JSON.stringify({ code: val, session: window._currentCaptchaSession || '', savedAt: new Date(now).toISOString() })
             });
             if (!response.ok) throw new Error(`Captcha save failed (${response.status} ${response.statusText}).`);
+            captchaSaveResult = { localSaved: true, databaseSynced: true };
           }
 
           // Sync to portal inputs if present (WITHOUT touching other form fields)
@@ -26364,8 +26649,14 @@ Your details were incorrect and have been changed/updated, but the update has no
           }
 
           if (statusEl) {
-            statusEl.className = 'text-[11px] font-semibold text-emerald-600 block';
-            statusEl.textContent = '✓ Saved to the database and synced!';
+            statusEl.className = captchaSaveResult.databaseSynced && captchaSaveResult.localSaved
+              ? 'text-[11px] font-semibold text-emerald-600 block'
+              : 'text-[11px] font-semibold text-amber-700 block';
+            statusEl.textContent = captchaSaveResult.databaseSynced && captchaSaveResult.localSaved
+              ? '✓ Saved on this device and synced to the database.'
+              : captchaSaveResult.localSaved
+                ? 'Saved on this device. Shared database sync failed; continuing with this captcha.'
+                : 'Could not save captcha on this device. Continuing with the entered captcha only.';
           }
 
           const onSaved = updateCaptchaOnlyOnSaved;
@@ -27755,9 +28046,11 @@ Your details were incorrect and have been changed/updated, but the update has no
       async function syncVoterNamesFromDb() {
         try {
           const base = typeof API_BASE !== 'undefined' ? API_BASE : '';
-          const res = await fetch(`${base}/api/voter-names`, { cache: 'no-store' });
-          if (!res.ok) throw new Error(`Name database request failed (${res.status}).`);
-          const json = await res.json();
+          const res = await fetch(`${base}/api/save-voter-list-record?voterNames=1`, { cache: 'no-store' });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(json.details || json.error || `Name database request failed (${res.status}).`);
+          }
           if (!json || !json.success || !Array.isArray(json.names)) {
             throw new Error('Name database returned an invalid response.');
           }
@@ -27774,7 +28067,7 @@ Your details were incorrect and have been changed/updated, but the update has no
           const status = document.getElementById('savedVoterNamesSyncStatus');
           if (status) {
             status.className = 'mt-1.5 min-h-4 text-[10px] text-rose-600';
-            status.textContent = 'Database sync failed. Showing names saved on this device.';
+            status.textContent = `Database sync failed: ${String(err.message || 'unknown error').slice(0, 140)}. Showing names saved on this device.`;
           }
           return false;
         }
