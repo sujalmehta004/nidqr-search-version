@@ -30460,6 +30460,67 @@ Your details were incorrect and have been changed/updated, but the update has no
       if (progressTrack) progressTrack.setAttribute('aria-valuenow', String(progress));
     }
 
+    let _paperToCardLiveOcrTimer = null;
+    let _paperToCardLiveOcrSequence = 0;
+
+    function _setPaperToCardScanRegion(topRatio, heightRatio, label = '') {
+      const line = document.getElementById('paperToCardScanLine');
+      const regionLabel = document.getElementById('paperToCardLiveOcrRegion');
+      if (line) {
+        line.classList.add('ptc-scan-region');
+        line.style.setProperty('--ptc-region-top', `${Math.max(0, Math.min(95, topRatio * 100))}%`);
+        line.style.setProperty('--ptc-region-height', `${Math.max(4, Math.min(95, heightRatio * 100))}%`);
+      }
+      if (regionLabel) regionLabel.textContent = label ? `Scanning ${label}` : 'Scanning page';
+    }
+
+    function _clearPaperToCardScanRegion() {
+      const line = document.getElementById('paperToCardScanLine');
+      const regionLabel = document.getElementById('paperToCardLiveOcrRegion');
+      if (line) line.classList.remove('ptc-scan-region');
+      if (regionLabel) regionLabel.textContent = 'Scanning full page';
+    }
+
+    function _showPaperToCardLiveOcrText(text, label = 'Full page') {
+      const tooltip = document.getElementById('paperToCardLiveOcrTooltip');
+      const regionLabel = document.getElementById('paperToCardLiveOcrRegion');
+      const liveText = document.getElementById('paperToCardLiveOcrText');
+      if (!tooltip || !regionLabel || !liveText) return;
+      if (_paperToCardLiveOcrTimer) clearInterval(_paperToCardLiveOcrTimer);
+      const sequence = ++_paperToCardLiveOcrSequence;
+      const words = String(text || '').replace(/\s+/g, ' ').trim().split(/\s+/).filter(Boolean);
+      tooltip.classList.remove('hidden');
+      regionLabel.textContent = `Recognized · ${label}`;
+      if (!words.length) {
+        liveText.textContent = 'No readable text found in this region.';
+        return;
+      }
+      let index = 0;
+      const render = () => {
+        if (sequence !== _paperToCardLiveOcrSequence) return;
+        liveText.textContent = words.slice(Math.max(0, index - 3), index + 4).join(' ');
+        index += 4;
+        if (index >= words.length) {
+          clearInterval(_paperToCardLiveOcrTimer);
+          _paperToCardLiveOcrTimer = null;
+          liveText.textContent = words.slice(-12).join(' ');
+        }
+      };
+      render();
+      _paperToCardLiveOcrTimer = setInterval(render, 140);
+    }
+
+    function _showPaperToCardLiveOcrRecognizing(label) {
+      const tooltip = document.getElementById('paperToCardLiveOcrTooltip');
+      const regionLabel = document.getElementById('paperToCardLiveOcrRegion');
+      const liveText = document.getElementById('paperToCardLiveOcrText');
+      if (!tooltip || !regionLabel || !liveText) return;
+      if (_paperToCardLiveOcrTimer) clearInterval(_paperToCardLiveOcrTimer);
+      tooltip.classList.remove('hidden');
+      regionLabel.textContent = `Recognizing · ${label}`;
+      liveText.textContent = 'Reading letters and Nepali characters…';
+    }
+
     // Reuse the progress controls in the review shell so scanning and editing share one dialog.
     function _mountPaperToCardProgressView() {
       const host = document.getElementById('paperToCardReviewProgressView');
@@ -30495,6 +30556,8 @@ Your details were incorrect and have been changed/updated, but the update has no
       modal.classList.add('flex');
       modal.setAttribute('aria-hidden', 'false');
       document.getElementById('btnPaperToCardProgress')?.classList.add('hidden');
+      _clearPaperToCardScanRegion();
+      _showPaperToCardLiveOcrRecognizing('full page');
     }
 
     function closePaperToCardProgressModal() {
@@ -30665,13 +30728,11 @@ Your details were incorrect and have been changed/updated, but the update has no
     }
 
     function _setPaperToCardActionButtonsEnabled(enabled) {
-      const identifiersValid = _paperToCardEnglishDigits(_paperToCardData.Nidno).length === 10
-        && _paperToCardEnglishDigits(_paperToCardData.ApplicationNumber).length === 16;
       ['btnPaperToCardSave4x6'].forEach((id) => {
         const b = document.getElementById(id);
         if (b) {
-          b.disabled = !enabled || !identifiersValid;
-          b.title = !identifiersValid ? 'Enter a 10-digit NIN and a 16-digit application number before saving.' : '';
+          b.disabled = !enabled;
+          b.title = enabled ? 'Save the generated 4×6 card PNG.' : 'Generate a card preview before saving.';
         }
       });
     }
@@ -31399,6 +31460,8 @@ Your details were incorrect and have been changed/updated, but the update has no
     function _setPaperToCardReviewStep(step) {
       const editing = step === 'edit';
       const scanning = step === 'progress';
+      const liveTooltip = document.getElementById('paperToCardLiveOcrTooltip');
+      if (liveTooltip) liveTooltip.classList.toggle('hidden', !scanning);
       const confirming = step === 'confirm';
       const stageLabel = document.getElementById('paperToCardReviewStageLabel');
       if (stageLabel) stageLabel.textContent = scanning ? 'SCANNING' : confirming ? 'CONFIRM DETAILS' : 'EDIT EXTRACTED DETAILS';
@@ -31523,58 +31586,80 @@ Your details were incorrect and have been changed/updated, but the update has no
       const sourceHeight = sourceCanvas.height;
       if (!sourceWidth || !sourceHeight) return { x: 0, y: 0, width: sourceWidth, height: sourceHeight };
 
-      const sampleScale = Math.min(1, 900 / sourceWidth, 1200 / sourceHeight);
+      const sampleScale = Math.min(1, 520 / sourceWidth, 720 / sourceHeight);
+      const sw = Math.max(1, Math.round(sourceWidth * sampleScale));
+      const sh = Math.max(1, Math.round(sourceHeight * sampleScale));
       const sample = document.createElement('canvas');
-      sample.width = Math.max(1, Math.round(sourceWidth * sampleScale));
-      sample.height = Math.max(1, Math.round(sourceHeight * sampleScale));
+      sample.width = sw;
+      sample.height = sh;
       const sampleContext = sample.getContext('2d', { willReadFrequently: true });
       if (!sampleContext) return { x: 0, y: 0, width: sourceWidth, height: sourceHeight };
-      sampleContext.drawImage(sourceCanvas, 0, 0, sample.width, sample.height);
+      sampleContext.drawImage(sourceCanvas, 0, 0, sw, sh);
 
-      let minX = sample.width, minY = sample.height, maxX = -1, maxY = -1;
-      let contentMinX = sample.width, contentMinY = sample.height, contentMaxX = -1, contentMaxY = -1;
-      const pixels = sampleContext.getImageData(0, 0, sample.width, sample.height).data;
-      for (let y = 0; y < sample.height; y += 2) {
-        for (let x = 0; x < sample.width; x += 2) {
-          const i = (y * sample.width + x) * 4;
+      const pixels = sampleContext.getImageData(0, 0, sw, sh).data;
+      // Estimate paper reference brightness & saturation from center 40% of image
+      const centerLumas = [];
+      const centerSats = [];
+      const cx0 = Math.floor(sw * 0.30), cx1 = Math.ceil(sw * 0.70);
+      const cy0 = Math.floor(sh * 0.30), cy1 = Math.ceil(sh * 0.70);
+      for (let y = cy0; y < cy1; y += 2) {
+        for (let x = cx0; x < cx1; x += 2) {
+          const i = (y * sw + x) * 4;
           const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
-          const lightness = (r * 299 + g * 587 + b * 114) / 1000;
-          const saturation = Math.max(r, g, b) - Math.min(r, g, b);
-          if (lightness > 145 && saturation < 85) {
-            minX = Math.min(minX, x);
-            minY = Math.min(minY, y);
-            maxX = Math.max(maxX, x);
-            maxY = Math.max(maxY, y);
-          }
-          if (lightness < 242 || saturation > 30) {
-            contentMinX = Math.min(contentMinX, x);
-            contentMinY = Math.min(contentMinY, y);
-            contentMaxX = Math.max(contentMaxX, x);
-            contentMaxY = Math.max(contentMaxY, y);
-          }
+          centerLumas.push((r * 299 + g * 587 + b * 114) / 1000);
+          centerSats.push(Math.max(r, g, b) - Math.min(r, g, b));
         }
       }
+      centerLumas.sort((a, b) => a - b);
+      centerSats.sort((a, b) => a - b);
+      const paperRefLuma = centerLumas[Math.floor(centerLumas.length * 0.75)] || 210;
+      const paperRefSat = centerSats[Math.floor(centerSats.length * 0.50)] || 20;
+      const minPaperLuma = Math.max(95, paperRefLuma - 62);
+      const maxPaperSat = Math.min(90, paperRefSat + 36);
+
+      // Row and column projections of paper-like pixels to reject stray table glare/background
+      const rowPaper = new Float32Array(sh);
+      const colPaper = new Float32Array(sw);
+      for (let y = 0; y < sh; y++) {
+        let count = 0;
+        for (let x = 0; x < sw; x++) {
+          const i = (y * sw + x) * 4;
+          const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+          const luma = (r * 299 + g * 587 + b * 114) / 1000;
+          const sat = Math.max(r, g, b) - Math.min(r, g, b);
+          if (luma >= minPaperLuma && sat <= maxPaperSat) {
+            count++;
+            colPaper[x]++;
+          }
+        }
+        rowPaper[y] = count / sw;
+      }
+      for (let x = 0; x < sw; x++) colPaper[x] /= sh;
+
+      const findSpan = (arr, thresh) => {
+        let start = -1, end = -1;
+        for (let i = 0; i < arr.length; i++) {
+          if (arr[i] >= thresh) {
+            if (start === -1) start = i;
+            end = i;
+          }
+        }
+        return { start, end };
+      };
+
+      const ySpan = findSpan(rowPaper, 0.35);
+      const xSpan = findSpan(colPaper, 0.35);
 
       let cropX = 0, cropY = 0, cropWidth = sourceWidth, cropHeight = sourceHeight;
-      const pageCoversWholeImage = minX <= sample.width * 0.015 && minY <= sample.height * 0.015
-        && maxX >= sample.width * 0.985 && maxY >= sample.height * 0.985;
-      let bounds = { minX, minY, maxX, maxY };
-      let contentCrop = false;
-      if (pageCoversWholeImage && contentMaxX > contentMinX && contentMaxY > contentMinY
-        && contentMaxX - contentMinX > sample.width * 0.35
-        && contentMaxY - contentMinY > sample.height * 0.25) {
-        bounds = { minX: contentMinX, minY: contentMinY, maxX: contentMaxX, maxY: contentMaxY };
-        contentCrop = true;
-      }
-      if (bounds.maxX > bounds.minX && bounds.maxY > bounds.minY
-        && (bounds.maxX - bounds.minX) > sample.width * 0.35
-        && (bounds.maxY - bounds.minY) > sample.height * 0.25) {
-        const marginX = Math.round(sample.width * (contentCrop ? 0.03 : 0.012));
-        const marginY = Math.round(sample.height * (contentCrop ? 0.03 : 0.012));
-        const left = Math.max(0, bounds.minX - marginX);
-        const top = Math.max(0, bounds.minY - marginY);
-        const right = Math.min(sample.width, bounds.maxX + marginX);
-        const bottom = Math.min(sample.height, bounds.maxY + marginY);
+      if (xSpan.start >= 0 && ySpan.start >= 0 &&
+          (xSpan.end - xSpan.start) > sw * 0.35 &&
+          (ySpan.end - ySpan.start) > sh * 0.30) {
+        const marginX = Math.round(sw * 0.008);
+        const marginY = Math.round(sh * 0.008);
+        const left = Math.max(0, xSpan.start - marginX);
+        const top = Math.max(0, ySpan.start - marginY);
+        const right = Math.min(sw, xSpan.end + marginX);
+        const bottom = Math.min(sh, ySpan.end + marginY);
         cropX = Math.max(0, Math.floor(left / sampleScale));
         cropY = Math.max(0, Math.floor(top / sampleScale));
         cropWidth = Math.min(sourceWidth - cropX, Math.ceil((right - left) / sampleScale));
@@ -31753,6 +31838,58 @@ Your details were incorrect and have been changed/updated, but the update has no
       return url.split(',')[1] || '';
     }
 
+    function _estimatePaperSkewAngle(canvas) {
+      const w = Math.min(260, canvas.width);
+      const scale = w / Math.max(1, canvas.width);
+      const h = Math.max(40, Math.round(canvas.height * scale));
+      const small = document.createElement('canvas');
+      small.width = w;
+      small.height = h;
+      const ctx = small.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return 0;
+      ctx.drawImage(canvas, 0, 0, w, h);
+      const px = ctx.getImageData(0, 0, w, h).data;
+      // Extract ink points in the middle 80% of the page
+      const pts = [];
+      for (let y = Math.floor(h * 0.10); y < Math.floor(h * 0.75); y += 2) {
+        for (let x = Math.floor(w * 0.08); x < Math.floor(w * 0.80); x += 2) {
+          const i = (y * w + x) * 4;
+          const lum = (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000;
+          if (lum < 155) pts.push(x - w * 0.5, y - h * 0.5);
+        }
+      }
+      small.width = 0;
+      small.height = 0;
+      if (pts.length < 120) return 0;
+
+      const scoreAngle = (deg) => {
+        const rad = deg * Math.PI / 180;
+        const sin = Math.sin(rad);
+        const cos = Math.cos(rad);
+        const bins = new Int32Array(h);
+        const halfH = h * 0.5;
+        for (let i = 0; i < pts.length; i += 2) {
+          const ry = Math.round(pts[i] * sin + pts[i + 1] * cos + halfH);
+          if (ry >= 0 && ry < h) bins[ry]++;
+        }
+        let energy = 0;
+        for (let b = 0; b < h; b++) energy += bins[b] * bins[b];
+        return energy;
+      };
+
+      let bestDeg = 0;
+      let bestEnergy = -1;
+      for (let deg = -6; deg <= 6; deg += 0.5) {
+        const e = scoreAngle(deg);
+        if (e > bestEnergy) { bestEnergy = e; bestDeg = deg; }
+      }
+      for (let deg = bestDeg - 0.4; deg <= bestDeg + 0.4; deg += 0.2) {
+        const e = scoreAngle(deg);
+        if (e > bestEnergy) { bestEnergy = e; bestDeg = deg; }
+      }
+      return Math.abs(bestDeg) >= 0.4 ? bestDeg : 0;
+    }
+
     function _preparePaperCanvasForOcr(sourceCanvas, pageBounds = null) {
       const sourceWidth = sourceCanvas.width;
       const sourceHeight = sourceCanvas.height;
@@ -31775,30 +31912,110 @@ Your details were incorrect and have been changed/updated, but the update has no
       context.imageSmoothingQuality = 'high';
       context.drawImage(sourceCanvas, cropX, cropY, cropWidth, cropHeight, 0, 0, output.width, output.height);
 
-      const image = context.getImageData(0, 0, output.width, output.height);
-      const histogram = new Uint32Array(256);
-      for (let i = 0; i < image.data.length; i += 4) {
-        const gray = Math.round((image.data[i] * 299 + image.data[i + 1] * 587 + image.data[i + 2] * 114) / 1000);
-        histogram[gray]++;
-      }
-      const percentile = (fraction) => {
-        const target = image.data.length / 4 * fraction;
-        let count = 0;
-        for (let i = 0; i < histogram.length; i++) {
-          count += histogram[i];
-          if (count >= target) return i;
+      // 1. Auto-deskew tilted camera photos
+      const skewDeg = _estimatePaperSkewAngle(output);
+      if (skewDeg !== 0) {
+        const deskewed = document.createElement('canvas');
+        deskewed.width = output.width;
+        deskewed.height = output.height;
+        const dCtx = deskewed.getContext('2d');
+        if (dCtx) {
+          dCtx.fillStyle = '#ffffff';
+          dCtx.fillRect(0, 0, deskewed.width, deskewed.height);
+          dCtx.translate(deskewed.width / 2, deskewed.height / 2);
+          dCtx.rotate(-skewDeg * Math.PI / 180);
+          dCtx.drawImage(output, -output.width / 2, -output.height / 2);
+          context.setTransform(1, 0, 0, 1, 0, 0);
+          context.drawImage(deskewed, 0, 0);
         }
-        return 255;
-      };
-      const low = percentile(0.025);
-      const high = Math.max(low + 1, percentile(0.975));
-      const range = high - low;
-      for (let i = 0; i < image.data.length; i += 4) {
-        const gray = (image.data[i] * 299 + image.data[i + 1] * 587 + image.data[i + 2] * 114) / 1000;
-        const enhanced = Math.max(0, Math.min(255, Math.round((gray - low) * 255 / range)));
-        image.data[i] = enhanced;
-        image.data[i + 1] = enhanced;
-        image.data[i + 2] = enhanced;
+        deskewed.width = 0;
+        deskewed.height = 0;
+      }
+
+      // 2. Illumination normalization (shadow & uneven lighting removal via local background division)
+      const ow = output.width;
+      const oh = output.height;
+      const image = context.getImageData(0, 0, ow, oh);
+      const px = image.data;
+      const bgW = 120;
+      const bgH = Math.max(40, Math.round(oh * (bgW / ow)));
+      const bgSmall = document.createElement('canvas');
+      bgSmall.width = bgW;
+      bgSmall.height = bgH;
+      const bgCtx = bgSmall.getContext('2d', { willReadFrequently: true });
+      const bgGrid = new Float32Array(bgW * bgH);
+      if (bgCtx) {
+        bgCtx.drawImage(output, 0, 0, bgW, bgH);
+        const bgPx = bgCtx.getImageData(0, 0, bgW, bgH).data;
+        const rawBg = new Float32Array(bgW * bgH);
+        for (let i = 0; i < bgW * bgH; i++) {
+          const p = i * 4;
+          rawBg[i] = (bgPx[p] * 299 + bgPx[p + 1] * 587 + bgPx[p + 2] * 114) / 1000;
+        }
+        // 5x5 local max filter to estimate local paper whiteness ignoring ink
+        for (let y = 0; y < bgH; y++) {
+          for (let x = 0; x < bgW; x++) {
+            let maxVal = 0;
+            for (let dy = -2; dy <= 2; dy++) {
+              const yy = Math.max(0, Math.min(bgH - 1, y + dy));
+              for (let dx = -2; dx <= 2; dx++) {
+                const xx = Math.max(0, Math.min(bgW - 1, x + dx));
+                const v = rawBg[yy * bgW + xx];
+                if (v > maxVal) maxVal = v;
+              }
+            }
+            bgGrid[y * bgW + x] = Math.max(60, maxVal);
+          }
+        }
+      } else {
+        bgGrid.fill(255);
+      }
+      bgSmall.width = 0;
+      bgSmall.height = 0;
+
+      const normGray = new Uint8Array(ow * oh);
+      for (let y = 0; y < oh; y++) {
+        const gy = (y / oh) * (bgH - 1);
+        const y0 = Math.floor(gy);
+        const y1 = Math.min(bgH - 1, y0 + 1);
+        const wy = gy - y0;
+        for (let x = 0; x < ow; x++) {
+          const gx = (x / ow) * (bgW - 1);
+          const x0 = Math.floor(gx);
+          const x1 = Math.min(bgW - 1, x0 + 1);
+          const wx = gx - x0;
+          const localBg =
+            bgGrid[y0 * bgW + x0] * (1 - wx) * (1 - wy) +
+            bgGrid[y0 * bgW + x1] * wx * (1 - wy) +
+            bgGrid[y1 * bgW + x0] * (1 - wx) * wy +
+            bgGrid[y1 * bgW + x1] * wx * wy;
+          const p = (y * ow + x) * 4;
+          const gray = (px[p] * 299 + px[p + 1] * 587 + px[p + 2] * 114) / 1000;
+          // Normalize against local paper brightness & apply clean scanner tone curve
+          let val = Math.min(255, (gray * 255) / Math.max(55, localBg));
+          if (val >= 220) val = 255;
+          else if (val < 175) val = Math.max(0, val * 0.88);
+          normGray[y * ow + x] = val;
+        }
+      }
+
+      // 3. Gentle 3x3 unsharp mask to crisp thin Devanagari matras
+      for (let y = 0; y < oh; y++) {
+        for (let x = 0; x < ow; x++) {
+          const idx = y * ow + x;
+          let v = normGray[idx];
+          if (x > 0 && x < ow - 1 && y > 0 && y < oh - 1) {
+            const blur = (
+              normGray[idx - ow] + normGray[idx + ow] +
+              normGray[idx - 1] + normGray[idx + 1] + v * 2
+            ) / 6;
+            v = Math.max(0, Math.min(255, Math.round(v + (v - blur) * 0.55)));
+          }
+          const p = idx * 4;
+          px[p] = v;
+          px[p + 1] = v;
+          px[p + 2] = v;
+        }
       }
       context.putImageData(image, 0, 0);
       return output;
@@ -31825,12 +32042,34 @@ Your details were incorrect and have been changed/updated, but the update has no
         .replace(/\s+/g, ' ')
         .replace(/[\s:：।,;"'“”‘’•]+$/, '')
         .trim();
+      const rejectedValuePatterns = [
+        /^(?:first|middle|last)\s+name$/i,
+        /^(?:application|citizenship|national|identity|request|gender|marital|address|permanent|temporary|district|province|ward|municipality|father|mother|spouse|date|place|type|number|no\.?)$/i,
+        /^(?:पहिलो नाम|बीचको नाम|थर|नाम|आवेदन नम्बर|आवेदन दर्ता मिति|आवेदन दर्ता स्थान|आवेदनको प्रकार|राष्ट्रिय परिचय नम्बर|नागरिकता नम्बर|नागरिकता जारी मिति|नागरिकता जारी जिल्ला|लिंग|लिङ्ग|वैवाहिक स्थिति|स्थायी ठेगाना|अस्थायी ठेगाना|बुवा|बुबा|आमा|पति\/पत्नी|जन्म मिति|जन्म मिति बि\.सं\.|ई\.सं\.|जारी मिति|जारी जिल्ला)$/i,
+      ];
+      const isRejectedValue = (value) => {
+        const text = cleanValue(value);
+        if (!text) return true;
+        if (rejectedValuePatterns.some((pattern) => pattern.test(text))) return true;
+        if (/^(?:first|middle|last)\s+name\b/i.test(text) || /\b(?:first|middle|last)\s+name\b/i.test(text)) return true;
+        if (/^(?:application|citizenship|national|identity|request|gender|marital|address|permanent|temporary|district|province|ward|municipality|father|mother|spouse|date|place|type|number|no\.?)\b/i.test(text)) return true;
+        return false;
+      };
+      const cleanNepaliName = (value) => {
+        const cleaned = cleanValue(value).replace(/^[0-9०-९\s.:।,-]+/, '').trim();
+        if (!cleaned || isRejectedValue(cleaned) || /[0-9०-९]/.test(cleaned) || /[A-Za-z]{2,}/.test(cleaned)) return '';
+        if (cleaned.length < 2) return '';
+        return cleaned;
+      };
       const cleanDateValue = (value) => {
         const match = String(value || '').match(/[0-9०-९]{2,4}\s*[-/.]\s*[0-9०-९]{1,2}\s*[-/.]\s*[0-9०-९]{1,2}/);
         return match ? match[0].replace(/\s+/g, '').replace(/[/.]/g, '-') : '';
       };
       const cleanEnglishName = (value) => {
-        const parts = String(value || '').replace(/[^A-Za-z .'-]/g, '').trim().toUpperCase().split(/\s+/).filter(Boolean);
+        const raw = String(value || '').trim();
+        if (isRejectedValue(raw) || /\d/.test(raw) || /[\u0900-\u097F]/.test(raw)) return '';
+        const parts = raw.replace(/[^A-Za-z .'-]/g, '').trim().toUpperCase().split(/\s+/).filter(Boolean);
+        if (!parts.length || isRejectedValue(parts.join(' '))) return '';
         while (parts.length > 1 && /^[A-Z]\.?$/.test(parts[parts.length - 1])) parts.pop();
         return parts.join(' ');
       };
@@ -31851,10 +32090,35 @@ Your details were incorrect and have been changed/updated, but the update has no
               if (idx > 0) cutAt = Math.min(cutAt, idx);
             }
             value = cleanValue(value.slice(0, cutAt));
-            if (value) return value;
+            if (value && !isRejectedValue(value)) return value;
           }
           const next = lines[i + 1] || '';
-          if (next && !labels.some((label) => next.toLocaleLowerCase().includes(label.toLocaleLowerCase()))) return cleanValue(next);
+          if (next && !labels.some((label) => next.toLocaleLowerCase().includes(label.toLocaleLowerCase()))) {
+            const nextValue = cleanValue(next);
+            if (!isRejectedValue(nextValue)) return nextValue;
+          }
+        }
+        return '';
+      };
+      const findNepaliNameByLabel = (aliases, stopLabels = labels) => {
+        const orderedAliases = aliases.slice().sort((a, b) => b.length - a.length);
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          const lowerLine = line.toLocaleLowerCase();
+          const alias = orderedAliases.find((item) => lowerLine.includes(item.toLocaleLowerCase()));
+          if (!alias) continue;
+          const at = lowerLine.indexOf(alias.toLocaleLowerCase());
+          let rawAfter = line.slice(at + alias.length);
+          const lowerAfter = rawAfter.toLocaleLowerCase();
+          let cutAt = rawAfter.length;
+          for (const stop of stopLabels) {
+            const idx = lowerAfter.indexOf(stop.toLocaleLowerCase());
+            if (idx >= 0) cutAt = Math.min(cutAt, idx);
+          }
+          const after = cleanNepaliName(rawAfter.slice(0, cutAt));
+          if (after) return after;
+          // If this label is present on the line with nothing after it (e.g. "बीचको नाम :"), it is blank — do not steal from adjacent lines.
+          return '';
         }
         return '';
       };
@@ -31903,7 +32167,7 @@ Your details were incorrect and have been changed/updated, but the update has no
         SpouseFirstName: '',
       };
 
-      const ninLabel = /(?:राष्ट्रिय\s*परिचय(?:पत्र)?\s*नम्बर|रा\.?\s*प\.?\s*नम्बर|national\s*(?:identity|id)\s*(?:number|no\.?)|NIN\s*(?:#|number|no\.?)?)/i;
+      const ninLabel = /(?:राष्ट्रिय\s*परिचय(?:पत्र)?\s*नम्बर|रा\.?\s*प\.?\s*नम्बर|national\s*(?:identity|id)\s*(?:number|no\.?)|(?:^|[:：]\s*)NIN(?:\s*(?:#|number|no\.?)?)?(?=\s*[:：]|$))/i;
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         const labelMatch = ninLabel.exec(line);
@@ -31926,19 +32190,20 @@ Your details were incorrect and have been changed/updated, but the update has no
       const applicationNumberMatch = applicationNumberRaw.match(/[0-9०-९][0-9०-९\s/-]{4,}/);
       if (applicationNumberMatch) {
         const applicationDigits = digitsToEnglish(applicationNumberMatch[0]).replace(/\D/g, '');
-        if (applicationDigits.length >= 16) out.ApplicationNumber = applicationDigits.slice(0, 16);
+        if (applicationDigits.length === 16) out.ApplicationNumber = applicationDigits;
       }
       out.ApplicationRegistrationDateNp = cleanDateValue(findValue(['आवेदन दर्ता मिति', 'Application Date']));
-      out.ApplicationPlaceDistrictNameNp = findValue(['आवेदन दर्ता स्थान', 'आवेदन स्थान', 'आवेदन जिल्ला', 'Application Place'], ['आवेदन दर्ता मिति', 'Application Date', 'आवेदनको प्रकार', 'आवेदन प्रकार', 'आवेदनको किसिम', 'Application Type', ...labels]);
-      const applicationType = String(rawText || '').match(/\b(?:First|Replacement|Correction|Update)\s+NID\s+Card\s+Request(?:\s+(?:without|with)\s+NIN)?\b/i);
-      out.ApplicationType = applicationType?.[0]
-        || findValue(['आवेदनको प्रकार', 'आवेदन प्रकार', 'आवेदनको किसिम', 'Application Type'], labels.filter((label) => label !== 'NIN'));
+      const appPlaceRaw = findValue(['आवेदन दर्ता स्थान', 'आवेदन स्थान', 'आवेदन जिल्ला', 'Application Place'], ['आवेदन दर्ता मिति', 'Application Date', 'आवेदनको प्रकार', 'आवेदन प्रकार', 'आवेदनको किसिम', 'Application Type', ...labels]);
+      out.ApplicationPlaceDistrictNameNp = allDistrictsNp.find((d) => appPlaceRaw.includes(d)) || cleanNepaliName(appPlaceRaw);
+      const applicationType = String(rawText || '').match(/\b(?:First|Replacement|Correction|Update)?\s*NID\s+Card\s+Request(?:\s+(?:without|with)\s+NIN)?\b/i);
+      const appTypeFallback = findValue(['आवेदनको प्रकार', 'आवेदन प्रकार', 'आवेदनको किसिम', 'Application Type'], labels.filter((label) => label !== 'NIN'));
+      out.ApplicationType = (applicationType?.[0] || appTypeFallback.match(/\b(?:First|Replacement|Correction|Update)?\s*NID\s+Card\s+Request(?:\s+(?:without|with)\s+NIN)?\b/i)?.[0] || appTypeFallback).trim();
 
-      out.VoterFirstName = findValue(['पहिलो नाम']);
+      out.VoterFirstName = findNepaliNameByLabel(['पहिलो नाम']);
       out.VoterFirstNameEn = cleanEnglishName(findValue(['First Name']));
-      out.VoterMiddleName = findValue(['बीचको नाम']);
+      out.VoterMiddleName = findNepaliNameByLabel(['बीचको नाम']);
       out.VoterMiddleNameEn = cleanEnglishName(findValue(['Middle Name']));
-      out.VoterLastName = findValue(['थर', 'थर्']);
+      out.VoterLastName = findNepaliNameByLabel(['थर', 'थर्']);
       out.VoterLastNameEn = cleanEnglishName(findValue(['Last Name']));
       // Row-anchor fallback if Nepali label (e.g. "थर") was misread by OCR on the same row as First/Middle/Last Name
       const extractDevanagariBeforeEnLabel = (enRegex) => {
@@ -31949,9 +32214,13 @@ Your details were incorrect and have been changed/updated, but the update has no
         const devanagariWords = (afterColon.match(/[\u0900-\u097F]+/g) || []).filter((w) => !['पहिलो', 'बीचको', 'नाम', 'थर'].includes(w));
         return devanagariWords.join(' ').trim();
       };
-      if (!out.VoterFirstName) out.VoterFirstName = extractDevanagariBeforeEnLabel(/\bFirst\s+Name\b/i);
-      if (!out.VoterMiddleName) out.VoterMiddleName = extractDevanagariBeforeEnLabel(/\bMiddle\s+Name\b/i);
-      if (!out.VoterLastName) out.VoterLastName = extractDevanagariBeforeEnLabel(/\bLast\s+Name\b/i);
+      if (!out.VoterFirstName) out.VoterFirstName = cleanNepaliName(extractDevanagariBeforeEnLabel(/\bFirst\s+Name\b/i));
+      if (!out.VoterMiddleName) out.VoterMiddleName = cleanNepaliName(extractDevanagariBeforeEnLabel(/\bMiddle\s+Name\b/i));
+      if (!out.VoterLastName) out.VoterLastName = cleanNepaliName(extractDevanagariBeforeEnLabel(/\bLast\s+Name\b/i));
+      // Guard against portrait OCR noise (e.g. "I IS", "LS ER") when Nepali Middle Name is blank
+      if (!out.VoterMiddleName && out.VoterMiddleNameEn && out.VoterMiddleNameEn.split(/\s+/).every((w) => w.length <= 2)) {
+        out.VoterMiddleNameEn = '';
+      }
 
       out.dobNp = cleanDateValue(findValue(['जन्म मिति बि.सं.', 'जन्म मिति वि.सं.', 'जन्म मिति']));
       out.Dob = cleanDateValue(digitsToEnglish(findValue(['ई.सं.', 'DOB'])));
@@ -31960,12 +32229,38 @@ Your details were incorrect and have been changed/updated, but the update has no
 
       const citNoRaw = findValue(['नागरिकता नम्बर', 'नागरिकता नं.']);
       const citNoMatch = citNoRaw.match(/[0-9०-९][0-9०-९\s/-]{1,24}/);
-      out.CitizenshipCertificateNumberLoc = citNoMatch ? citNoMatch[0].replace(/\s+/g, '') : citNoRaw.replace(/(?:जारी\s*मिति|जारी\s*जिल्ला)[\s\S]*$/i, '').trim();
+      out.CitizenshipCertificateNumberLoc = (citNoMatch ? citNoMatch[0].replace(/\s+/g, '') : citNoRaw.replace(/(?:जारी\s*मिति|जारी\s*जिल्ला)[\s\S]*$/i, '').trim()).replace(/[-/]+$/, '');
       out.CitizenshipIssuingDateLoc = cleanDateValue(findValue(['नागरिकता जारी मिति', 'जारी मिति']));
       const citDistRaw = findValue(['नागरिकता जारी जिल्ला', 'जारी जिल्ला', 'Citizenship Issuing District']);
       out.CitizenshipIssuingDistrictNameNp = allDistrictsNp.find((d) => citDistRaw.includes(d)) || cleanValue(citDistRaw.replace(/(?:नागरिकताको\s*किसिम|नागरिकता\s*किसिम)[\s\S]*$/i, ''));
 
       const addressIndex = lines.findIndex((line) => /^(?:स्थायी|स्थाई)(?:\s|:|ः)|^permanent\s+address\b/i.test(line));
+      const directProvinceLine = lines.find((line) => /(?:प्रदेश\s*(?:नं\.?\s*)?[०-९0-9]+|\b(?:कोशी|मधेश|बागमती|गण्डकी|लुम्बिनी|कर्णाली|सुदूरपश्चिम)(?:\s*प्रदेश)?)/.test(line));
+      const directDistrictLine = lines.find((line) => /(?:जिल्ला|District)\s*[:：]?\s*/i.test(line));
+      const directMunicipalityLine = lines.find((line) => /(?:गा\.?\s*पा\.?\s*\/?\s*न\.?\s*पा\.?|नगरपालिका|गाउँपालिका|उपमहानगरपालिका|महानगरपालिका)\s*[:：]?\s*/i.test(line));
+      const directWardLine = lines.find((line) => /वडा\s*(?:नं\.?\s*)?[:：]?\s*[०-९0-9]+/.test(line));
+      const directVillageLine = lines.find((line) => /(?:गाउँ\/टोल|गाउँ\s*\/\s*टोल|Tol|Village)\s*[:：]?\s*/i.test(line));
+      if (directProvinceLine) {
+        const provinceMatch = directProvinceLine.match(/(?:प्रदेश\s*(?:नं\.?\s*)?[०-९0-9]+|(?:कोशी|मधेश|बागमती|गण्डकी|लुम्बिनी|कर्णाली|सुदूरपश्चिम)(?:\s*प्रदेश)?)/);
+        if (provinceMatch) out.PermanentStateNameNp = provinceMatch[0].replace(/\s+/g, ' ').trim();
+      }
+      if (directDistrictLine) {
+        const districtValue = cleanValue(directDistrictLine.replace(/.*?(?:जिल्ला|District)\s*[:：]?\s*/i, ''));
+        const district = allDistrictsNp.find((name) => districtValue.includes(name)) || districtValue;
+        if (district) out.PermanentDistrictNameNp = district;
+      }
+      if (directMunicipalityLine) {
+        const municipalityValue = cleanValue(directMunicipalityLine.replace(/.*?(?:गा\.?\s*पा\.?\s*\/?\s*न\.?\s*पा\.?|नगरपालिका|गाउँपालिका|उपमहानगरपालिका|महानगरपालिका)\s*[:：]?\s*/i, ''));
+        if (municipalityValue && /पालिका/.test(municipalityValue)) out.PermanentVdcMunicipalityNameNp = municipalityValue;
+      }
+      if (directWardLine) {
+        const wardMatch = directWardLine.match(/[०-९0-9]{1,2}/);
+        if (wardMatch) out.PermanentWardLoc = digitsToEnglish(wardMatch[0]);
+      }
+      if (directVillageLine) {
+        const villageValue = cleanValue(directVillageLine.replace(/.*?(?:गाउँ\/टोल|गाउँ\s*\/\s*टोल|Tol|Village)\s*[:：]?\s*/i, ''));
+        if (villageValue) out.PermanentVillageTolLoc = villageValue;
+      }
       if (addressIndex !== -1) {
         const addressLines = lines.slice(addressIndex, addressIndex + 2);
         const temporaryAddressIndex = addressLines.findIndex((line, idx) => idx > 0 && /^(?:अस्थायी|अस्थाई|अ\s+प्रदेश)\b/i.test(line));
@@ -32013,10 +32308,11 @@ Your details were incorrect and have been changed/updated, but the update has no
 
       const cleanFamilyNp = (raw) => cleanValue(
         String(raw || '')
-          .replace(/(?:प्रदेश\s*नं|उपमहानगरपालिका|महानगरपालिका|नगरपालिका|गाउँपालिका|पारिवारिक\s*विवरण|माथि\s*प्रविष्ट)[\s\S]*$/i, '')
+          .replace(/^[/|:\s]*(?:पति\s*[/|]?\s*पत्[निीलि]+|पत्[निीलि]+|पलि|बुवा|बुबा|आमा)[\s:：-]*/i, '')
+          .replace(/(?:प्रदेश\s*नं|पूदेश\s*नं|कोशी|मधेश|बागमती|गण्डकी|लुम्बिनी|कर्णाली|सुदूरपश्चिम|उपमहानगरपालिका|महानगरपालिका|नगरपालिका|गाउँपालिका|पारिवारिक\s*विवरण|माथि\s*प्रविष्ट)[\s\S]*$/i, '')
           .replace(/[0-9०-९]{2,}[\s\S]*$/g, '')
           .replace(/[A-Za-z]{2,}[\s\S]*$/g, '')
-      );
+      ).replace(/[\s:：।,;.\-]+$/, '').trim();
       const parseFamily = (labelAliases) => {
         const orderedAliases = labelAliases.slice().sort((a, b) => b.length - a.length);
         const index = lines.findIndex((line) => orderedAliases.some((label) => line.toLocaleLowerCase().includes(label.toLocaleLowerCase())));
@@ -32024,16 +32320,25 @@ Your details were incorrect and have been changed/updated, but the update has no
         const line = lines[index];
         const lowerLine = line.toLocaleLowerCase();
         const label = orderedAliases.find((item) => lowerLine.includes(item.toLocaleLowerCase())) || '';
-        let np = cleanFamilyNp(line.slice(lowerLine.indexOf(label.toLocaleLowerCase()) + label.length));
+        let np = cleanNepaliName(cleanFamilyNp(line.slice(lowerLine.indexOf(label.toLocaleLowerCase()) + label.length)));
+        const englishMatch = line.match(/(?:Spouse|Father|Mother|बुवा|बुबा|आमा|पति\/पत्नी|पति\/पत्नि|पतिपत्नी|पतिपत्नि)\s*[:：]?\s*([A-Za-z][A-Za-z.\s'-]{2,})/i);
+        let en = englishMatch ? cleanEnglishName(englishMatch[1]) : '';
         let nextIndex = index + 1;
         const next = lines[nextIndex] || '';
         if (!np && next && !labels.some((item) => next.toLocaleLowerCase().includes(item.toLocaleLowerCase()))
           && !/^[A-Za-z.\s'-]{3,}$/.test(next)) {
-          np = cleanFamilyNp(next);
+          np = cleanNepaliName(cleanFamilyNp(next));
           nextIndex++;
         }
         const englishLine = lines[nextIndex] || '';
-        const en = /^[A-Za-z.\s'-]{3,}$/.test(englishLine) ? englishLine.trim().toUpperCase() : '';
+        if (!en && /^[A-Za-z.\s'-]{3,}$/.test(englishLine)) en = cleanEnglishName(englishLine);
+        if (!en && /(?:Spouse|Father|Mother)\s*[:：]?\s*/i.test(englishLine)) {
+          en = cleanEnglishName(englishLine.replace(/.*?(?:Spouse|Father|Mother)\s*[:：]?\s*/i, ''));
+        }
+        if (!en) {
+          const sameLineEnglish = line.match(/([A-Za-z][A-Za-z.\s'-]{2,})\s*$/);
+          if (sameLineEnglish) en = cleanEnglishName(sameLineEnglish[1]);
+        }
         return { np, en };
       };
       const father = parseFamily(['बुवा', 'बुबा', 'पिता']);
@@ -32052,6 +32357,167 @@ Your details were incorrect and have been changed/updated, but the update has no
       return out;
     }
 
+    function _maskPortraitOnOcrCanvas(ocrCanvas) {
+      if (!ocrCanvas || !ocrCanvas.width || !ocrCanvas.height) return;
+      const ctx = ocrCanvas.getContext('2d');
+      if (!ctx) return;
+      // Mask out the upper-right portrait photo box so Tesseract never reads face/clothing as text noise
+      const x = Math.round(ocrCanvas.width * 0.805);
+      const y = Math.round(ocrCanvas.height * 0.11);
+      const w = ocrCanvas.width - x;
+      const h = Math.round(ocrCanvas.height * 0.25);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x, y, w, h);
+    }
+
+    function _extractNinPaperFieldsFromOcrWords(ocrData, imgWidth, imgHeight) {
+      const words = Array.isArray(ocrData?.words) ? ocrData.words : [];
+      if (!words.length || !imgWidth || !imgHeight) return {};
+
+      const normWords = words
+        .filter((w) => w && w.text && w.text.trim() && w.bbox)
+        .map((w) => ({
+          text: String(w.text).replace(/[|]/g, '').trim(),
+          x0: w.bbox.x0 / imgWidth,
+          x1: w.bbox.x1 / imgWidth,
+          xc: ((w.bbox.x0 + w.bbox.x1) / 2) / imgWidth,
+          y0: w.bbox.y0 / imgHeight,
+          y1: w.bbox.y1 / imgHeight,
+          yc: ((w.bbox.y0 + w.bbox.y1) / 2) / imgHeight,
+        }))
+        .filter((w) => w.text.length > 0 && w.yc < 0.72);
+
+      if (!normWords.length) return {};
+
+      // Group words into horizontal rows by vertical center
+      const sorted = normWords.slice().sort((a, b) => a.yc - b.yc);
+      const rows = [];
+      for (const w of sorted) {
+        const lastRow = rows[rows.length - 1];
+        if (lastRow && Math.abs(w.yc - lastRow.yc) < 0.011) {
+          lastRow.words.push(w);
+          lastRow.yc = (lastRow.yc * (lastRow.words.length - 1) + w.yc) / lastRow.words.length;
+        } else {
+          rows.push({ yc: w.yc, words: [w] });
+        }
+      }
+      rows.forEach((r) => r.words.sort((a, b) => a.x0 - b.x0));
+
+      const joinBand = (row, xMin, xMax) => row.words
+        .filter((w) => w.xc >= xMin && w.xc < xMax)
+        .map((w) => w.text)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      // Dynamically anchor section Y-bands and right-column X-boundary from detected labels
+      const findRowY = (re, minY, maxY, defY) => {
+        const hit = rows.find((r) => r.yc >= minY && r.yc <= maxY && r.words.some((w) => re.test(w.text)));
+        return hit ? hit.yc : defY;
+      };
+      const yPersonalStart = Math.max(0.08, findRowY(/^(?:वैयक्तिक|आवेदन|पहिलो)$/, 0.08, 0.25, 0.14) - 0.02);
+      const yAddrStart = findRowY(/^(?:ठेगानाको|स्थायी|स्थाई)/, 0.30, 0.56, 0.38);
+      const yFamStart = findRowY(/^(?:पारिवारिक|बुवा|बुबा)/, Math.max(0.42, yAddrStart + 0.05), 0.65, 0.50);
+      const yFooterStart = findRowY(/^(?:माथि|प्रविष्ट|आवेदनकर्ता)/, Math.max(0.60, yFamStart + 0.08), 0.85, 0.73);
+      const rightLabelWord = normWords.find((w) => w.xc >= 0.40 && w.xc <= 0.55 && /^(?:First|Middle|Last|राष्ट्रिय)$/i.test(w.text));
+      const xRightCol = rightLabelWord ? Math.max(0.41, rightLabelWord.x0 - 0.015) : 0.445;
+
+      // Build column-separated synthetic lines for left column (x < xRightCol) and right column (xRightCol <= x < 0.81)
+      const leftLines = [];
+      const rightLines = [];
+      for (const r of rows) {
+        if (r.yc >= yPersonalStart && r.yc <= yAddrStart + 0.02) {
+          const left = joinBand(r, 0, xRightCol);
+          const right = joinBand(r, xRightCol, 0.81);
+          if (left) leftLines.push(left);
+          if (right) rightLines.push(right);
+        }
+      }
+      const headerLines = rows.filter((r) => r.yc < yPersonalStart + 0.03).map((r) => joinBand(r, 0, 0.98)).filter(Boolean);
+      const familyNameLines = rows.filter((r) => r.yc >= yFamStart && r.yc < yFooterStart).map((r) => joinBand(r, 0, 0.385)).filter(Boolean);
+      const familyAddrLines = rows.filter((r) => r.yc >= yFamStart && r.yc < yFooterStart).map((r) => joinBand(r, 0.385, 0.62)).filter(Boolean);
+
+      const syntheticText = [
+        ...headerLines,
+        ...leftLines,
+        ...rightLines,
+        ...familyNameLines,
+      ].join('\n');
+
+      const out = parseNinPaperTextToVoterData(syntheticText);
+
+      // Extract Permanent Address semantically from the स्थायी row (Province -> District -> Municipality -> Ward -> Tol)
+      const addrHeaderRow = rows.find((r) =>
+        r.yc >= yAddrStart - 0.03 && r.yc <= yFamStart &&
+        r.words.some((w) => /प्रदेश|जिल्ला|गा\.?पा|वडा|गाउँ/.test(w.text))
+      );
+      const sthayiRow = rows.find((r) =>
+        r.yc >= yAddrStart - 0.01 && r.yc <= yFamStart &&
+        r.words.some((w) => /^(?:स्थायी|स्थाई)[:：]?$/i.test(w.text) || (/स्थाय/.test(w.text) && w.xc < 0.16))
+      ) || (addrHeaderRow ? rows.find((r) => r.yc > addrHeaderRow.yc + 0.008 && r.yc < addrHeaderRow.yc + 0.045) : null);
+
+      if (sthayiRow) {
+        const fullAddrText = 'स्थायी : ' + joinBand(sthayiRow, 0.135, 0.97)
+          .replace(/^(?:स्थायी|स्थाई)[:：\s]*/i, '');
+        const semAddr = parseNinPaperTextToVoterData(fullAddrText);
+        if (semAddr.PermanentStateNameNp) out.PermanentStateNameNp = semAddr.PermanentStateNameNp;
+        if (semAddr.PermanentDistrictNameNp) out.PermanentDistrictNameNp = semAddr.PermanentDistrictNameNp;
+        if (semAddr.PermanentVdcMunicipalityNameNp && /पालिका/.test(semAddr.PermanentVdcMunicipalityNameNp)) {
+          out.PermanentVdcMunicipalityNameNp = semAddr.PermanentVdcMunicipalityNameNp;
+        }
+        if (semAddr.PermanentWardLoc) out.PermanentWardLoc = semAddr.PermanentWardLoc;
+        if (semAddr.PermanentVillageTolLoc) out.PermanentVillageTolLoc = semAddr.PermanentVillageTolLoc;
+      }
+
+      // Extract family names strictly from the नाम column (x: 0.14..0.385) aligned with each label row
+      const extractFamilyRowByLabel = (labelRe) => {
+        const labelRowIdx = rows.findIndex((r) =>
+          r.yc >= 0.50 && r.yc < 0.72 &&
+          r.words.some((w) => w.xc < 0.16 && labelRe.test(w.text))
+        );
+        if (labelRowIdx === -1) return { np: '', en: '' };
+        const labelRow = rows[labelRowIdx];
+        const rawNp = joinBand(labelRow, 0.14, 0.385)
+          .replace(/^[:：\s|/-]+/, '')
+          .replace(/[A-Za-z]{2,}[\s\S]*$/g, '')
+          .replace(/[0-9०-९]{2,}[\s\S]*$/g, '')
+          .trim();
+        let en = '';
+        const nextRow = rows[labelRowIdx + 1];
+        if (nextRow && nextRow.yc - labelRow.yc < 0.032) {
+          const candidateEn = joinBand(nextRow, 0.14, 0.385).replace(/[^A-Za-z .'-]/g, '').trim().toUpperCase();
+          if (candidateEn.length >= 3 && !/^(?:FIRST|MIDDLE|LAST|NAME|SPOUSE|FATHER|MOTHER)$/i.test(candidateEn)) {
+            en = candidateEn;
+          }
+        }
+        return { np: rawNp, en };
+      };
+      const famFather = extractFamilyRowByLabel(/^(?:बुवा|बुबा|पिता)[:：]?$/i);
+      if (famFather.np) out.FatherFirstNameLoc = famFather.np;
+      if (famFather.en) out.FatherFirstName = famFather.en;
+      const famMother = extractFamilyRowByLabel(/^(?:आमा|माता)[:：]?$/i);
+      if (famMother.np) out.MotherFirstNameLoc = famMother.np;
+      if (famMother.en) out.MotherFirstName = famMother.en;
+      const famSpouse = extractFamilyRowByLabel(/^(?:पति|पत्[निीलि]+|पति\s*[/|]?\s*पत्[निीलि]+)[:：]?$/i);
+      if (famSpouse.np) out.SpouseFirstNameLoc = famSpouse.np;
+      if (famSpouse.en) out.SpouseFirstName = famSpouse.en;
+
+      // Fallback: if Permanent Address is still incomplete, try parsing from family permanent address column
+      if ((!out.PermanentDistrictNameNp || !out.PermanentVdcMunicipalityNameNp || !/पालिका/.test(out.PermanentVdcMunicipalityNameNp)) && familyAddrLines.length) {
+        const famAddrText = 'स्थायी : ' + familyAddrLines.join(' ');
+        const famAddrParsed = parseNinPaperTextToVoterData(famAddrText);
+        if (!out.PermanentStateNameNp && famAddrParsed.PermanentStateNameNp) out.PermanentStateNameNp = famAddrParsed.PermanentStateNameNp;
+        if (!out.PermanentDistrictNameNp && famAddrParsed.PermanentDistrictNameNp) out.PermanentDistrictNameNp = famAddrParsed.PermanentDistrictNameNp;
+        if ((!out.PermanentVdcMunicipalityNameNp || !/पालिका/.test(out.PermanentVdcMunicipalityNameNp)) && famAddrParsed.PermanentVdcMunicipalityNameNp) {
+          out.PermanentVdcMunicipalityNameNp = famAddrParsed.PermanentVdcMunicipalityNameNp;
+        }
+        if (!out.PermanentWardLoc && famAddrParsed.PermanentWardLoc) out.PermanentWardLoc = famAddrParsed.PermanentWardLoc;
+        if (!out.PermanentVillageTolLoc && famAddrParsed.PermanentVillageTolLoc) out.PermanentVillageTolLoc = famAddrParsed.PermanentVillageTolLoc;
+      }
+
+      return out;
+    }
+
     async function processPaperToCardFile(file) {
       closePaperToCardReviewModal();
       document.getElementById('btnPaperToCardReview')?.classList.add('hidden');
@@ -32065,6 +32531,7 @@ Your details were incorrect and have been changed/updated, but the update has no
       try {
         let extractedText = '';
         let ocrText = '';
+        let ocrData = null;
         let ocrConfidence = null;
         let ocrCanvas = null;
         let ocrEngine = null;
@@ -32147,6 +32614,9 @@ Your details were incorrect and have been changed/updated, but the update has no
           _setPaperToCardProgress('Cropping and enhancing the page before Nepali + English OCR…', 24);
           ocrEngine = await _loadTesseractOnDemand();
           ocrCanvas = _preparePaperCanvasForOcr(canvas, pageBounds);
+          _maskPortraitOnOcrCanvas(ocrCanvas);
+          _clearPaperToCardScanRegion();
+          _showPaperToCardLiveOcrRecognizing('full page');
           const res = await ocrEngine.recognize(ocrCanvas, 'eng+nep', {
             logger: (progress) => {
               if (progress?.status === 'recognizing text' && Number.isFinite(progress.progress)) {
@@ -32155,49 +32625,142 @@ Your details were incorrect and have been changed/updated, but the update has no
               }
             },
           });
+          ocrData = res?.data || null;
           ocrText = res?.data?.text || '';
           if (!extractedText.trim()) extractedText = ocrText;
           ocrConfidence = Number.isFinite(res?.data?.confidence) ? res.data.confidence : null;
+          _showPaperToCardLiveOcrText(ocrText, 'full page');
           _setPaperToCardProgress('Text scan complete. Organizing extracted fields…', 76);
         } else {
           _setPaperToCardProgress('Native PDF text found. Organizing extracted fields…', 72);
+          _clearPaperToCardScanRegion();
+          _showPaperToCardLiveOcrText(extractedText, 'native PDF text');
         }
 
         const parsed = parseNinPaperTextToVoterData(extractedText);
+        if (ocrData && ocrCanvas) {
+          const wordParsed = _extractNinPaperFieldsFromOcrWords(ocrData, ocrCanvas.width, ocrCanvas.height);
+          Object.entries(wordParsed).forEach(([key, value]) => {
+            if (String(value || '').trim()) parsed[key] = value;
+          });
+        }
         if (ocrText && extractedText !== ocrText) {
           const ocrParsed = parseNinPaperTextToVoterData(ocrText);
           Object.entries(ocrParsed).forEach(([key, value]) => {
             if (!String(parsed[key] || '').trim() && String(value || '').trim()) parsed[key] = value;
           });
         }
-        if (ocrCanvas && ocrEngine && ['FatherFirstNameLoc', 'MotherFirstNameLoc', 'SpouseFirstNameLoc']
-          .some((key) => !String(parsed[key] || '').trim())) {
-          _setPaperToCardProgress('Checking the family-details region for missed text…', 79);
+        const personalKeys = [
+          'ApplicationNumber', 'ApplicationRegistrationDateNp', 'ApplicationType', 'Nidno',
+          'VoterFirstName', 'VoterMiddleName', 'VoterLastName',
+          'VoterFirstNameEn', 'VoterMiddleNameEn', 'VoterLastNameEn',
+          'dobNp', 'Dob', 'GenderCode', 'MaritalStatusNp',
+          'CitizenshipCertificateNumberLoc', 'CitizenshipIssuingDateLoc',
+          'CitizenshipIssuingDistrictNameNp'
+        ];
+        const addressKeys = [
+          'PermanentStateNameNp', 'PermanentDistrictNameNp', 'PermanentVdcMunicipalityNameNp',
+          'PermanentWardLoc', 'PermanentVillageTolLoc'
+        ];
+        const personalMissing = personalKeys.some((key) => {
+          if (key === 'GenderCode') return parsed[key] === 'M' && !String(parsed[key] || '').trim();
+          return !String(parsed[key] || '').trim();
+        });
+        const addressMissing = addressKeys.some((key) => !String(parsed[key] || '').trim())
+          || !/पालिका/.test(parsed.PermanentVdcMunicipalityNameNp || '');
+        if (ocrCanvas && ocrEngine && (personalMissing || addressMissing)) {
           const region = document.createElement('canvas');
-          const regionTop = Math.round(ocrCanvas.height * 0.54);
+          const regionContext = region.getContext('2d');
+          const runRegionPass = async (topRatio, heightRatio, label, psm = 6) => {
+            if (!regionContext) return {};
+            const top = Math.round(ocrCanvas.height * topRatio);
+            const height = Math.max(1, Math.round(ocrCanvas.height * heightRatio));
+            region.width = ocrCanvas.width;
+            region.height = height;
+            regionContext.clearRect(0, 0, region.width, region.height);
+            regionContext.drawImage(ocrCanvas, 0, top, ocrCanvas.width, height, 0, 0, region.width, height);
+            _setPaperToCardProgress(`Scanning the ${label} region for missed values…`, 79);
+            _setPaperToCardScanRegion(topRatio, heightRatio, label);
+            _showPaperToCardLiveOcrRecognizing(label);
+            const result = await ocrEngine.recognize(region, 'eng+nep', {
+              tessedit_pageseg_mode: String(psm),
+              logger: (progress) => {
+                if (progress?.status === 'recognizing text' && Number.isFinite(progress.progress)) {
+                  _setPaperToCardProgress(`Scanning the ${label} region… ${Math.round(progress.progress * 100)}%`,
+                    80 + progress.progress * 4);
+                }
+              },
+            });
+            const text = result?.data?.text || '';
+            _showPaperToCardLiveOcrText(text, label);
+            return parseNinPaperTextToVoterData(text);
+          };
+          if (personalMissing) {
+            const personalData = await runRegionPass(0, 0.55, 'personal-details', 6);
+            personalKeys.forEach((key) => {
+              if (!String(parsed[key] || '').trim() && String(personalData[key] || '').trim()) parsed[key] = personalData[key];
+            });
+          }
+          if (addressMissing) {
+            const addressData = await runRegionPass(0.35, 0.42, 'address');
+            addressKeys.forEach((key) => {
+              if (!String(parsed[key] || '').trim() && String(addressData[key] || '').trim()) parsed[key] = addressData[key];
+            });
+          }
+          _clearPaperToCardScanRegion();
+          region.width = 0;
+          region.height = 0;
+        }
+        const familyNeedsRefresh = !String(parsed.FatherFirstNameLoc || '').trim()
+          || !String(parsed.MotherFirstNameLoc || '').trim()
+          || (String(parsed.FatherFirstNameLoc || '').trim().split(/\s+/).length < 2)
+          || (String(parsed.MotherFirstNameLoc || '').trim().split(/\s+/).length < 2)
+          || (!String(parsed.SpouseFirstNameLoc || '').trim() && /विवाहित/i.test(parsed.MaritalStatusNp || ''));
+        if (ocrCanvas && ocrEngine && familyNeedsRefresh) {
+          _setPaperToCardProgress('Scanning the family-details region for cleaner names…', 82);
+          const region = document.createElement('canvas');
+          const regionTop = Math.round(ocrCanvas.height * 0.52);
           region.width = ocrCanvas.width;
-          region.height = Math.max(1, Math.round(ocrCanvas.height * 0.42));
+          region.height = Math.max(1, Math.round(ocrCanvas.height * 0.21));
           const regionContext = region.getContext('2d');
           if (regionContext) {
             regionContext.drawImage(ocrCanvas, 0, regionTop, ocrCanvas.width, region.height, 0, 0, region.width, region.height);
+            _setPaperToCardScanRegion(0.52, 0.21, 'family details');
+            _showPaperToCardLiveOcrRecognizing('family details');
             const familyResult = await ocrEngine.recognize(region, 'eng+nep', {
               tessedit_pageseg_mode: '6',
               logger: (progress) => {
                 if (progress?.status === 'recognizing text' && Number.isFinite(progress.progress)) {
                   _setPaperToCardProgress(`Scanning the family-details region… ${Math.round(progress.progress * 100)}%`,
-                    80 + progress.progress * 9);
+                    82 + progress.progress * 8);
                 }
               },
             });
-            const familyData = parseNinPaperTextToVoterData(familyResult?.data?.text || '');
+            // Use word-box extraction on the family crop (shifted back to full-page y-range)
+            const famWords = (familyResult?.data?.words || []).map((w) => w?.bbox ? ({
+              ...w,
+              bbox: {
+                x0: w.bbox.x0,
+                x1: w.bbox.x1,
+                y0: w.bbox.y0 + regionTop,
+                y1: w.bbox.y1 + regionTop,
+              }
+            }) : w);
+            const famWordParsed = _extractNinPaperFieldsFromOcrWords({ words: famWords }, ocrCanvas.width, ocrCanvas.height);
+            const famTextParsed = parseNinPaperTextToVoterData(familyResult?.data?.text || '');
+            _showPaperToCardLiveOcrText(familyResult?.data?.text || '', 'family details');
             ['FatherFirstNameLoc', 'FatherFirstName', 'MotherFirstNameLoc', 'MotherFirstName',
               'SpouseFirstNameLoc', 'SpouseFirstName'].forEach((key) => {
-              if (String(familyData[key] || '').trim()) parsed[key] = familyData[key];
+              const better = String(famWordParsed[key] || '').trim() || String(famTextParsed[key] || '').trim();
+              if (better && better.length > String(parsed[key] || '').trim().length) {
+                parsed[key] = better;
+              }
             });
           }
           region.width = 0;
           region.height = 0;
         }
+        _clearPaperToCardScanRegion();
         _setPaperToCardProgress('Detecting the portrait and finishing extracted details…', 92);
         const photoBase64 = await _detectPortraitFromPaperCanvas(canvas, pageBounds);
         if (photoBase64) {
@@ -32300,6 +32863,12 @@ Your details were incorrect and have been changed/updated, but the update has no
       85% { opacity: 1; }
       100% { top: 98%; opacity: 0.35; }
     }
+    @keyframes ptcRegionScanSweep {
+      0% { top: var(--ptc-region-top); opacity: 0.35; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { top: calc(var(--ptc-region-top) + var(--ptc-region-height)); opacity: 0.35; }
+    }
     .ptc-scan-line {
       position: absolute;
       left: 0;
@@ -32310,6 +32879,11 @@ Your details were incorrect and have been changed/updated, but the update has no
       box-shadow: 0 0 18px 4px rgba(56, 189, 248, 0.6);
       animation: ptcScanSweep 2.2s ease-in-out infinite;
       pointer-events: none;
+    }
+    .ptc-scan-line.ptc-scan-region {
+      animation-name: ptcRegionScanSweep;
+      animation-duration: 1.35s;
+      height: 3px;
     }
     #paperToCardReviewGroups label {
       font-size: 12px;
@@ -32361,6 +32935,11 @@ Your details were incorrect and have been changed/updated, but the update has no
             <span id="paperToCardScanFallbackText" class="text-xs">Preparing document preview…</span>
           </div>
           <div id="paperToCardScanLine" class="ptc-scan-line"></div>
+          <div id="paperToCardLegacyLiveOcrTooltip"
+            class="pointer-events-none absolute bottom-12 left-3 right-3 z-10 hidden rounded-xl border border-sky-300/40 bg-slate-950/92 px-3 py-2 text-white shadow-2xl backdrop-blur">
+            <div id="paperToCardLegacyLiveOcrRegion" class="text-[9px] font-bold uppercase tracking-[0.14em] text-sky-300">Scanning full page</div>
+            <div id="paperToCardLegacyLiveOcrText" class="mt-1 max-h-16 overflow-hidden font-mono text-[11px] leading-relaxed text-slate-100">Reading letters and Nepali characters…</div>
+          </div>
           <span class="pointer-events-none absolute bottom-3 left-3 rounded-md bg-black/65 px-2 py-1 text-[9px] font-semibold uppercase tracking-wider text-sky-100">Live scan</span>
         </div>
 
@@ -32428,6 +33007,11 @@ Your details were incorrect and have been changed/updated, but the update has no
           </div>
           <div class="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-1.5rem)] rounded-lg bg-slate-950/75 px-3 py-2 text-xs text-white shadow">
             <span id="paperToCardImageScanStatus" class="block truncate">Preparing document preview…</span>
+          </div>
+          <div id="paperToCardLiveOcrTooltip"
+            class="pointer-events-none absolute bottom-14 left-3 right-3 z-20 hidden rounded-xl border border-sky-300/40 bg-slate-950/92 px-3 py-2 text-white shadow-2xl backdrop-blur">
+            <div id="paperToCardLiveOcrRegion" class="text-[9px] font-bold uppercase tracking-[0.14em] text-sky-300">Scanning full page</div>
+            <div id="paperToCardLiveOcrText" class="mt-1 max-h-16 overflow-hidden font-mono text-[11px] leading-relaxed text-slate-100">Reading letters and Nepali characters…</div>
           </div>
         </div>
       </aside>
