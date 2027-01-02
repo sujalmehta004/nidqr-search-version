@@ -2860,18 +2860,6 @@
                   class="rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed px-3.5 py-1.5 text-xs font-bold text-white shadow-xs cursor-pointer transition-colors">
                   ↓ Save 4×6 Card PNG
                 </button>
-                <button type="button" id="btnPaperToCardFront" onclick="downloadPaperToCardSingleSide('front')" disabled
-                  class="rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 disabled:opacity-45 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-semibold text-sky-900 cursor-pointer transition-colors">
-                  ↓ Front PNG
-                </button>
-                <button type="button" id="btnPaperToCardBack" onclick="downloadPaperToCardSingleSide('back')" disabled
-                  class="rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 disabled:opacity-45 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-semibold text-sky-900 cursor-pointer transition-colors">
-                  ↓ Back PNG
-                </button>
-                <button type="button" id="btnPaperToCardPrint" onclick="printPaperToCard4x6()" disabled
-                  class="rounded-lg bg-slate-800 hover:bg-slate-900 disabled:opacity-45 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-semibold text-white cursor-pointer transition-colors">
-                  🖨 Print 4×6
-                </button>
               </div>
             </div>
           </div>
@@ -9673,6 +9661,11 @@
         applyFiltersClientSide();
       }
 
+      // 5. Reset Paper-to-Card workspace
+      if (typeof resetPaperToCardWorkspace === "function") {
+        resetPaperToCardWorkspace();
+      }
+
     }
 
     function handleWorkspaceTabRefresh() {
@@ -9686,6 +9679,12 @@
         // Sync even if one of the UI reset steps fails.
         if (typeof syncCaptchaFromDb === "function") {
           syncCaptchaFromDb(true, true);
+        }
+        if (typeof syncDbQuickSearchFromServer === "function") {
+          syncDbQuickSearchFromServer(true);
+        }
+        if (typeof fetchDatabase === "function") {
+          fetchDatabase(true);
         }
       }
       if (resetError) {
@@ -30668,7 +30667,7 @@ Your details were incorrect and have been changed/updated, but the update has no
     function _setPaperToCardActionButtonsEnabled(enabled) {
       const identifiersValid = _paperToCardEnglishDigits(_paperToCardData.Nidno).length === 10
         && _paperToCardEnglishDigits(_paperToCardData.ApplicationNumber).length === 16;
-      ['btnPaperToCardSave4x6', 'btnPaperToCardFront', 'btnPaperToCardBack', 'btnPaperToCardPrint'].forEach((id) => {
+      ['btnPaperToCardSave4x6'].forEach((id) => {
         const b = document.getElementById(id);
         if (b) {
           b.disabled = !enabled || !identifiersValid;
@@ -31450,6 +31449,10 @@ Your details were incorrect and have been changed/updated, but the update has no
     function confirmPaperToCardReview() {
       closePaperToCardReviewModal();
       _setPaperToCardStatus('Details confirmed. The double-side card preview is ready.');
+      requestAnimationFrame(() => {
+        const saveButton = document.getElementById('btnPaperToCardSave4x6');
+        if (saveButton && !saveButton.disabled) saveButton.focus();
+      });
     }
 
     let _paperToCardFontAdjustmentSteps = -1;
