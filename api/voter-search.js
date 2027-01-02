@@ -1,5 +1,42 @@
 const https = require('https');
+const mongoose = require('mongoose');
+const connectToDatabase = require('../lib/db');
 const { saveUniqueVoterName } = require('../lib/voterNameStore');
+
+async function getSharedCaptcha() {
+  await connectToDatabase();
+  const Captcha = mongoose.models.SharedCaptcha || mongoose.model(
+    'SharedCaptcha',
+    new mongoose.Schema({
+      key: { type: String, required: true, unique: true, default: 'shared_captcha' },
+      code: { type: String, default: '', trim: true },
+      session: { type: String, default: '' },
+      savedAt: { type: Date, default: Date.now },
+    }, { timestamps: true })
+  );
+  return Captcha.findOne({ key: 'shared_captcha' }).lean();
+}
+
+function decodeCaptchaSession(session) {
+  if (!session) return '';
+  try {
+    const decoded = Buffer.from(session, 'base64').toString('utf8');
+    return decoded.includes('=') ? decoded : session;
+  } catch (_) {
+    return session;
+  }
+}
+
+function getCaptchaSessionCookie(req) {
+  const cookieHeader = String(req.headers.cookie || '');
+  for (const part of cookieHeader.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator >= 0 && part.slice(0, separator).trim() === 'captcha-session') {
+      return part.slice(separator + 1).trim();
+    }
+  }
+  return '';
+}
 
 function makeRequest(url, options, postData = null) {
   return new Promise((resolve, reject) => {
@@ -131,17 +168,20 @@ module.exports = async (req, res) => {
     if (!formattedNin || digits.length !== 10) {
       return res.status(400).json({ error: 'Valid 10-digit NIN is required (e.g. 104-116-763-9).' });
     }
-    const captchaCode = req.headers['captcha-code'] || req.headers['Captcha-Code'];
+    let captchaCode = String(req.headers['captcha-code'] || req.headers['Captcha-Code'] || '').trim();
+    let captchaSession = String(req.headers['x-captcha-session'] || getCaptchaSessionCookie(req)).trim();
+    if (!captchaCode) {
+      try {
+        const savedCaptcha = await getSharedCaptcha();
+        captchaCode = String(savedCaptcha?.code || '').trim();
+        captchaSession = String(savedCaptcha?.session || captchaSession).trim();
+      } catch (dbErr) {
+        console.warn('Could not read shared captcha for NIN status search:', dbErr.message);
+      }
+    }
     if (!captchaCode) {
       return res.status(400).json({ error: 'Captcha-Code header is required' });
     }
-    const cookieHeader = req.headers.cookie || '';
-    const cookieMap = cookieHeader.split(';').reduce((acc, part) => {
-      const [k, ...r] = part.split('=');
-      if (k) acc[k.trim()] = r.join('=').trim();
-      return acc;
-    }, {});
-    const sessionCookie = req.headers['x-captcha-session'] || cookieMap['captcha-session'] || '';
     const targetUrl = `https://api-citizenportal.donidcr.gov.np/api/v1/ninStatus/searchByNIN/${encodeURIComponent(formattedNin)}`;
 
     const requestHeaders = {
@@ -155,14 +195,7 @@ module.exports = async (req, res) => {
       'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
       'Connection': 'keep-alive',
     };
-    if (sessionCookie) {
-      try {
-        const decoded = Buffer.from(sessionCookie, 'base64').toString('utf8');
-        requestHeaders.Cookie = decoded.includes('=') ? decoded : sessionCookie;
-      } catch (_) {
-        requestHeaders.Cookie = sessionCookie;
-      }
-    }
+    if (captchaSession) requestHeaders.Cookie = decodeCaptchaSession(captchaSession);
 
     try {
       const statusResult = await new Promise((resolve, reject) => {

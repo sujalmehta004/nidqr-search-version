@@ -24,7 +24,7 @@ async function handleCaptchaStore(req, res) {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-rejected-captcha-code');
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   try {
@@ -58,8 +58,12 @@ async function handleCaptchaStore(req, res) {
       });
     }
     if (req.method === 'DELETE') {
-      await SharedCaptcha.deleteOne({ key: 'shared_captcha' });
-      return res.status(200).json({ success: true });
+      const rejectedCode = String(req.body?.code || req.headers['x-rejected-captcha-code'] || '').trim();
+      const filter = rejectedCode
+        ? { key: 'shared_captcha', code: rejectedCode }
+        : { key: 'shared_captcha' };
+      const result = await SharedCaptcha.deleteOne(filter);
+      return res.status(200).json({ success: true, deleted: result.deletedCount > 0 });
     }
     return res.status(405).json({ error: `Method ${req.method} Not Allowed` });
   } catch (error) {
@@ -122,7 +126,12 @@ function makeHttpsRequest(url, options, postData) {
 
 module.exports = async function handler(req, res) {
   const urlObj = new URL(req.url || '', 'http://localhost');
-  if (urlObj.pathname.includes('captcha-store') || (req.query && req.query.store) || urlObj.searchParams.get('store')) {
+  if (
+    urlObj.pathname.includes('captcha-store') ||
+    (req.query && (req.query.store || req.query.action === 'store')) ||
+    urlObj.searchParams.get('store') ||
+    urlObj.searchParams.get('action') === 'store'
+  ) {
     return handleCaptchaStore(req, res);
   }
 
