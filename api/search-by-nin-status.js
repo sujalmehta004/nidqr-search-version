@@ -2,6 +2,7 @@ const https = require("https");
 const zlib = require("zlib");
 const mongoose = require("mongoose");
 const connectToDatabase = require("../lib/db");
+const requestNumberHandler = require("../lib/search-by-request-number");
 
 function makeHttpsRequest(url, headers) {
   return new Promise((resolve, reject) => {
@@ -79,7 +80,7 @@ function getCaptchaSessionCookie(req) {
   return "";
 }
 
-module.exports = async function handler(req, res) {
+async function ninStatusHandler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Captcha-Code, x-captcha-session");
@@ -124,7 +125,8 @@ module.exports = async function handler(req, res) {
     "Sec-Fetch-Dest": "empty",
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
     Connection: "keep-alive",
-  };
+  }
+
   if (session) headers.Cookie = decodeCaptchaSession(session);
 
   try {
@@ -145,4 +147,12 @@ module.exports = async function handler(req, res) {
     const statusCode = error?.isTimeout ? 504 : 502;
     return res.status(statusCode).json({ error: `NIN status search failed: ${error.message}` });
   }
+}
+
+module.exports = async function handler(req, res) {
+  const url = new URL(req.url || "", "http://localhost");
+  if (req.query?.route === "request-number" || url.pathname.includes("/api/search-by-request-number")) {
+    return requestNumberHandler(req, res);
+  }
+  return ninStatusHandler(req, res);
 };

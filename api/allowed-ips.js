@@ -3,6 +3,7 @@ const AllowedIp = require("../lib/models/AllowedIp");
 const dns = require("dns");
 const AllowedComputer = require("../lib/models/AllowedComputer");
 const Config = require("../lib/models/Config");
+const hostnameHandler = require("../lib/hostname");
 
 async function getSecurityPasswords() {
   try {
@@ -16,7 +17,7 @@ async function getSecurityPasswords() {
   }
 }
 
-module.exports = async (req, res) => {
+async function allowedIpsHandler(req, res) {
   if (typeof res.status !== 'function') {
     res.status = function (statusCode) { this.statusCode = statusCode; return this; };
   }
@@ -25,7 +26,8 @@ module.exports = async (req, res) => {
       this.setHeader('Content-Type', 'application/json');
       this.end(JSON.stringify(data));
       return this;
-    };
+    }
+
   }
   if (typeof res.send !== 'function') {
     res.send = function (data) { this.end(data); return this; };
@@ -104,7 +106,7 @@ module.exports = async (req, res) => {
           const savedPasswords = {
             adminUnlockPassword: (configDoc && configDoc.adminUnlockPassword != null && String(configDoc.adminUnlockPassword).trim() !== "") ? String(configDoc.adminUnlockPassword).trim() : securityPasswords.adminUnlockPassword,
             deviceListPassword: (configDoc && configDoc.deviceListPassword != null && String(configDoc.deviceListPassword).trim() !== "") ? String(configDoc.deviceListPassword).trim() : securityPasswords.deviceListPassword
-          };
+          }
 
           return res.status(200).json({ message: "Security passwords saved", securityPasswords: savedPasswords });
         }
@@ -227,4 +229,12 @@ module.exports = async (req, res) => {
       res.setHeader("Allow", ["GET", "POST", "DELETE"]);
       return res.status(405).json({ error: `Method ${method} Not Allowed` });
   }
+}
+
+module.exports = async (req, res) => {
+  const url = new URL(req.url || "", "http://localhost");
+  if (req.query?.route === "hostname" || url.pathname.includes("/api/hostname")) {
+    return hostnameHandler(req, res);
+  }
+  return allowedIpsHandler(req, res);
 };

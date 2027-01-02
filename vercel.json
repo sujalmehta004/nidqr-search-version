@@ -47,7 +47,11 @@
     },
     {
       "source": "/api/search-by-request-number",
-      "destination": "/api/search-by-request-number.js"
+      "destination": "/api/search-by-nin-status.js?route=request-number"
+    },
+    {
+      "source": "/api/hostname",
+      "destination": "/api/allowed-ips.js?route=hostname"
     },
     {
       "source": "/verify/:nin",
